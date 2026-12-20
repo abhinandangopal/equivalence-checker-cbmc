@@ -1,0 +1,323 @@
+"""Run CBMC on harness + both programs and read its verdict."""
+import os
+import re
+import subprocess
+import time
+
+from .config import tool_env, which
+
+RESULT_RE = re.compile(r"^\[(?P<id>[^\]]+)\]\s+(?:line \d+\s+)?(?P<desc>.*?):\s+(?P<status>SUCCESS|FAILURE|ERROR|UNKNOWN)\s*$",
+                       re.M)
+ASSIGN_RE = re.compile(r"^\s{2}(?P<var>[A-Za-z_][\w$]*)(?P<idx>(?:\[\d+l*\])*)=(?P<val>.*?)(?:\s+\([01 ]+\))?\s*$")
+
+
+# CBMC models the sizes of int/long the way the C compiler on this machine has them, so a difference it finds
+# also shows up when the real programs are compiled and run (long is 32 bits on Windows, 64 bits on Linux)
+DATA_MODEL = "--LLP64" if os.name == "nt" else "--LP64"
+
+
+def cbmc_command(files, unwind, unwindset=None, split=None):
+    cmd = ["cbmc", "--gcc", DATA_MODEL, *files, "--function", "main", "--unwind", str(unwind)]
+    if split:
+        cmd += ["-D", f"EQUIV_SPLIT=({split})"]
+    if unwindset:
+        cmd += ["--unwindset", ",".join(f"{k}:{v}" for k, v in sorted(unwindset.items()))]
+    return cmd + ["--unwinding-assertions", "--no-standard-checks", "--object-bits", "16", "--trace"]
+
+
+def loop_id(prop_id):
+    """unwindset key for a failed unwinding property: f.unwind.0 -> f.0, f.recursion -> f"""
+    if prop_id.endswith(".recursion"):
+        return prop_id[: -len(".recursion")]
+    if ".unwind." in prop_id:
+        fn, _, n = prop_id.rpartition(".unwind.")
+        return f"{fn}.{n}"
+    return None
+
+
+def run(workdir, files, unwind, timeout_s=120, unwindset=None):
+    cmd = cbmc_command(files, unwind, unwindset)
+    exe = which("cbmc")
+    if not exe:
+        return {"cmd": cmd, "returncode": None, "output": "cbmc was not found on PATH.", "timeout": False, "seconds": 0}
+    t0 = time.time()
+    try:
+        p = subprocess.run([exe] + cmd[1:], cwd=workdir, capture_output=True, text=True,
+                           env=tool_env(), timeout=max(1, timeout_s))
+        out = p.stdout + ("\n" + p.stderr if p.stderr.strip() else "")
+        return {"cmd": cmd, "returncode": p.returncode, "output": out, "timeout": False,
+                "seconds": time.time() - t0}
+    except subprocess.TimeoutExpired as e:
+        out = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+        return {"cmd": cmd, "returncode": None, "output": out + f"\n*** CBMC timed out after {timeout_s:.0f} s ***",
+                "timeout": True, "seconds": time.time() - t0}
+
+
+def parse_results(output):
+    """List of {id, desc, status, kind} for every property CBMC reported.
+
+    The output of a split run holds every part's results: a property fails if it fails in any part."""
+    props = []
+    seen = {}
+    for m in RESULT_RE.finditer(output):
+        pid, desc, status = m.group("id"), m.group("desc"), m.group("status")
+        if desc.startswith("equivalence:"):
+            kind = "equivalence"
+        elif desc.startswith("reach:"):
+            kind = "reach"
+        elif ".unwind." in pid or pid.endswith(".recursion"):
+            kind = "unwind"
+        elif ".overflow." in pid:
+            kind = "pyoverflow"       # only translated Python is checked for overflow
+        elif ".no-body." in pid:
+            kind = "no-body"
+        elif "PY_MAXLIST" in desc or "python list grew" in desc or desc.startswith("model capacity"):
+            kind = "capacity"
+        else:
+            kind = "other"
+        if pid in seen:
+            old = seen[pid]
+            if status == "FAILURE" or (status != "SUCCESS" and old["status"] == "SUCCESS"):
+                old["status"] = status
+            continue
+        seen[pid] = {"id": pid, "desc": desc, "status": status, "kind": kind}
+        props.append(seen[pid])
+    return props
+
+
+def trace_for(output, prop_id):
+    """Text of the counterexample trace of one property."""
+    start = output.find(f"Trace for {prop_id}:")
+    if start < 0:
+        return ""
+    nxt = output.find("\nTrace for ", start + 10)
+    end_marks = [i for i in (nxt, output.find("\n** ", start)) if i > 0]
+    end = min(end_marks) if end_marks else len(output)
+    return output[start:end]
+
+
+def trace_values(trace):
+    """Last value of every variable assigned in a trace: {name: value or {idx: value}}."""
+    vals = {}
+    for line in trace.splitlines():
+        m = ASSIGN_RE.match(line)
+        if not m:
+            continue
+        var, idx, val = m.group("var"), m.group("idx"), m.group("val").strip()
+        if idx:
+            nums = tuple(int(x) for x in re.findall(r"\d+", idx))
+            key = nums[0] if len(nums) == 1 else nums
+            d = vals.get(var)
+            if not isinstance(d, dict):
+                d = {}
+            if not val.startswith("{"):
+                d[key] = val
+            vals[var] = d
+        elif val.startswith("{"):
+            items = [x.strip() for x in val.strip("{} ").split(",") if x.strip()]
+            vals[var] = {k: v for k, v in enumerate(items)}
+        else:
+            vals[var] = val
+    return vals
+
+
+def to_number(v):
+    if v is None:
+        return None
+    v = str(v).strip()
+    if v in ("TRUE", "true"):
+        return True
+    if v in ("FALSE", "false"):
+        return False
+    v2 = re.sub(r"(ll|l|u|ul|ull|f)$", "", v, flags=re.I)
+    try:
+        return int(v2)
+    except ValueError:
+        try:
+            return float(v2)
+        except ValueError:
+            return v
+
+
+def free_memory_gb():
+    """Free physical memory in GB (None if unknown)."""
+    try:
+        if os.name == "nt":
+            import ctypes
+
+            class MS(ctypes.Structure):
+                _fields_ = [("len", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total", ctypes.c_ulonglong),
+                            ("avail", ctypes.c_ulonglong), ("tpage", ctypes.c_ulonglong),
+                            ("apage", ctypes.c_ulonglong), ("tvirt", ctypes.c_ulonglong),
+                            ("avirt", ctypes.c_ulonglong), ("aext", ctypes.c_ulonglong)]
+            m = MS()
+            m.len = ctypes.sizeof(MS)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
+            return m.avail / 2 ** 30
+        return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def process_memory_gb(pid):
+    """Memory a running process uses, in GB (None if unknown)."""
+    try:
+        import psutil
+        return psutil.Process(pid).memory_info().rss / 2 ** 30
+    except Exception:  # noqa: BLE001
+        pass
+    if os.name == "nt":
+        try:
+            out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True,
+                                 text=True, timeout=10).stdout
+            kb = re.findall(r'"([\d,.]+) K"', out)
+            return int(re.sub(r"[,.]", "", kb[0])) / 2 ** 20 if kb else None
+        except Exception:  # noqa: BLE001
+            return None
+    return None
+
+
+def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=(), split_after=8.0):
+    """Check all inputs with one CBMC run, and use the other CPU cores to get the answer sooner.
+
+    * the whole run starts at once, with `hunts` next to it: the same check on small inputs only (a subset,
+      so a difference found there is real, but finishing proves nothing);
+    * if the whole run is not done after `split_after` seconds, the hunts stop and `parts` start: conditions
+      that together cover every input, each checked by its own CBMC run.
+    The answer comes from whichever settles first: a difference found by any run, the whole run finishing,
+    or every part finishing (a property holds if it holds in every part)."""
+    exe = which("cbmc")
+    t0 = time.time()
+    base_cmd = cbmc_command(files, unwind, unwindset)
+    if not exe:
+        return {"cmd": base_cmd, "returncode": None, "output": "cbmc was not found on PATH.", "timeout": False,
+                "seconds": 0, "parts": 1}
+    with open(os.path.join(workdir, "cbmc_command.txt"), "a", encoding="utf-8") as f:
+        f.write(" ".join(base_cmd) + "\n")
+    parts, hunts = list(parts), list(hunts)
+    # 0 = whole, 1..P = parts, then the hunts
+    conds = ["1"] + parts + hunts
+    P = len(parts)
+    is_part = lambda i: 1 <= i <= P
+    is_hunt = lambda i: i > P
+    free = free_memory_gb()
+    slots = max(2, int((free - 1.5) / 1.0)) if free is not None else 1 + max(P, len(hunts))
+    procs, done = {}, {}
+
+    def start(i):
+        cmd = cbmc_command(files, unwind, unwindset, None if i == 0 else conds[i])
+        out = open(os.path.join(workdir, f"cbmc_run{i}.txt"), "w", encoding="utf-8", errors="replace")
+        try:
+            # the helper runs get a lower priority, so they never slow the whole run down much
+            flags = subprocess.BELOW_NORMAL_PRIORITY_CLASS if (i > 0 and os.name == "nt") else 0
+            proc = subprocess.Popen([exe] + cmd[1:], cwd=workdir, stdout=out, stderr=subprocess.STDOUT,
+                                    env=tool_env(), creationflags=flags)
+        except OSError:
+            out.close()
+            return False
+        procs[i] = (proc, out)
+        return True
+
+    def stop(i):
+        proc, out = procs.pop(i)
+        proc.kill()
+        proc.wait()
+        out.close()
+
+    queue = [0] + [P + 1 + k for k in range(len(hunts))]
+    split = False
+    found, outcome = None, None
+    while True:
+        while queue and len(procs) < slots:
+            if not start(queue[0]):
+                break
+            queue.pop(0)
+        for i in list(procs):
+            proc, out = procs[i]
+            if proc.poll() is None:
+                continue
+            procs.pop(i)
+            out.close()
+            text = open(out.name, encoding="utf-8", errors="replace").read()
+            done[i] = (proc.returncode, text)
+            if proc.returncode == 10 and any(x["status"] == "FAILURE" and x["kind"] in ("equivalence", "pyoverflow")
+                                             for x in parse_results(text)):
+                found = i
+                break
+        if found is not None:
+            outcome = "found"
+            break
+        if 0 in done:
+            outcome = "whole"
+            break
+        if split and all(i in done for i in range(1, P + 1)):
+            outcome = "parts"
+            break
+        if not split and P and time.time() - t0 > split_after:
+            split = True
+            for i in [i for i in procs if is_hunt(i)]:
+                stop(i)                                  # their cores go to the parts
+            # each part needs about as much memory as the whole run uses now: start only as many as fit,
+            # so the whole run is never pushed into swapping (that once made it 2.5x slower)
+            used = process_memory_gb(procs[0][0].pid) if 0 in procs else None
+            free = free_memory_gb()
+            if used and free is not None:
+                fit = int((free - 1.0) / (used * 1.3))
+                slots = 1 + max(0, fit)
+            if slots >= 3:
+                queue = list(range(1, P + 1))
+            else:
+                split = False
+                P = 0                                    # not enough memory: the whole run carries on alone
+        if time.time() - t0 > timeout_s:
+            outcome = "timeout"
+            break
+        if not procs and not queue:
+            outcome = "timeout"
+            break
+        try:
+            time.sleep(0.2)
+        except OSError:
+            pass
+    for i in list(procs):
+        stop(i)
+    if outcome == "found":
+        keep = [found] + [i for i in sorted(done) if i != found and not is_hunt(i)]
+    elif outcome == "whole":
+        keep = [0]
+    else:
+        keep = [i for i in sorted(done) if is_part(i)]
+    output = "\n".join(done[i][1] for i in keep)
+    codes = [done[i][0] for i in keep]
+    if outcome == "found":
+        rc = 10
+    elif outcome == "timeout":
+        rc = None
+    elif any(c not in (0, 10) for c in codes):
+        rc = next(c for c in codes if c not in (0, 10))
+    else:
+        rc = 10 if 10 in codes else 0
+    if outcome == "timeout":
+        output += f"\n*** CBMC timed out after {timeout_s:.0f} s ***"
+    return {"cmd": base_cmd, "returncode": rc, "output": output, "timeout": outcome == "timeout",
+            "seconds": time.time() - t0, "parts": (P if split else 1),
+            "decided_by": {"found": "small inputs" if found is not None and is_hunt(found) else
+                           ("a part" if found is not None and is_part(found) else "the whole run"),
+                           "whole": "the whole run", "parts": f"all {P} parts",
+                           "timeout": "-"}[outcome]}
+
+
+LOOP_RE = re.compile(r"^Loop (\S+):", re.M)
+
+
+def list_loops(workdir, files):
+    """Loop ids (function.n) of the whole program, from cbmc --show-loops."""
+    exe = which("cbmc")
+    if not exe:
+        return []
+    try:
+        p = subprocess.run([exe, "--gcc", DATA_MODEL, *files, "--function", "main", "--show-loops"], cwd=workdir,
+                           capture_output=True, text=True, env=tool_env(), timeout=120)
+    except subprocess.TimeoutExpired:
+        return []
+    return LOOP_RE.findall(p.stdout)

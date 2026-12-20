@@ -1,0 +1,5 @@
+streamlit>=1.30
+pycparser>=2.21
+pandas
+psutil
+zstandard
