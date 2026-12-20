@@ -605,7 +605,8 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
                              "seconds": round(run["seconds"], 1),
                              "parallel parts": run.get("parts") or 1,
                              "decided by": run.get("decided_by", "-"),
-                             "result": "timeout" if run["timeout"] else
+                             "result": "out of memory" if run.get("out_of_memory") else
+                             "timeout" if run["timeout"] else
                              ("difference found" if eq_fail else
                               (f"{len(unw_f)} loop(s) need more unwinding" if unw_f else
                                ("all properties hold" if all_hold else f"exit {run['returncode']}")))})
@@ -671,6 +672,11 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
     if ptable:
         st.append(Stage("7b. CBMC properties (last run)", "info", "", table=ptable))
 
+    if run.get("out_of_memory"):
+        return _finish(R, "UNKNOWN", "?", "CBMC",
+                       "CBMC ran out of memory on this computer, even on a narrowed input range, so nothing was "
+                       "proved either way. Lower 'Max array / string length' or the number range in the sidebar, "
+                       "or run the checker on a computer with more memory.", "")
     if run["timeout"]:
         return _finish(R, "UNKNOWN", "?", "CBMC",
                        f"CBMC did not finish within the {s.timeout} s budget, even on a narrowed input range, so "

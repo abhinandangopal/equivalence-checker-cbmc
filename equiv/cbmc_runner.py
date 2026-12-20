@@ -154,9 +154,41 @@ def free_memory_gb():
             m.len = ctypes.sizeof(MS)
             ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
             return m.avail / 2 ** 30
-        return os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30
+        free = os.sysconf("SC_AVPHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") / 2 ** 30
+        try:
+            with open("/proc/meminfo") as f:
+                for line in f:
+                    if line.startswith("MemAvailable:"):
+                        free = int(line.split()[1]) / 2 ** 20
+        except OSError:
+            pass
+        # in a container (Streamlit Cloud) the real limit is the cgroup's, not the host's
+        for lim, cur in (("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.current"),
+                         ("/sys/fs/cgroup/memory/memory.limit_in_bytes",
+                          "/sys/fs/cgroup/memory/memory.usage_in_bytes")):
+            try:
+                limit = open(lim).read().strip()
+                used = int(open(cur).read().strip())
+                if limit != "max" and int(limit) < 2 ** 50:
+                    free = min(free, (int(limit) - used) / 2 ** 30)
+                    break
+            except (OSError, ValueError):
+                continue
+        return free
     except Exception:  # noqa: BLE001
         return None
+
+
+def _memory_cap(gb):
+    """preexec_fn for Linux: CBMC stops with 'out of memory' instead of the whole app being killed."""
+    if os.name == "nt" or gb is None:
+        return None
+
+    def cap():
+        import resource
+        b = int(gb * 2 ** 30)
+        resource.setrlimit(resource.RLIMIT_AS, (b, b))
+    return cap
 
 
 def process_memory_gb(pid):
@@ -202,6 +234,12 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
     is_hunt = lambda i: i > P
     free = free_memory_gb()
     slots = max(2, int((free - 1.5) / 1.0)) if free is not None else 1 + max(P, len(hunts))
+    low_memory = free is not None and free < 4.0
+    if low_memory:
+        # a small server: only the whole run, with a memory cap so it cannot take the app down with it
+        hunts, slots, P = [], 1, 0
+        conds = ["1"]
+    cap_gb = max(0.5, free - 0.4) if low_memory else None
     procs, done = {}, {}
 
     def start(i):
@@ -211,7 +249,8 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
             # the helper runs get a lower priority, so they never slow the whole run down much
             flags = subprocess.BELOW_NORMAL_PRIORITY_CLASS if (i > 0 and os.name == "nt") else 0
             proc = subprocess.Popen([exe] + cmd[1:], cwd=workdir, stdout=out, stderr=subprocess.STDOUT,
-                                    env=tool_env(), creationflags=flags)
+                                    env=tool_env(), creationflags=flags,
+                                    preexec_fn=_memory_cap(cap_gb if i == 0 else None))
         except OSError:
             out.close()
             return False
@@ -248,7 +287,12 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
             outcome = "found"
             break
         if 0 in done:
-            outcome = "whole"
+            rc0, text0 = done[0]
+            if rc0 not in (0, 10) and (rc0 < 0 or "bad_alloc" in text0 or "ut of memory" in text0
+                                       or "memory" in text0.lower()[-300:]):
+                outcome = "memory"
+            else:
+                outcome = "whole"
             break
         if split and all(i in done for i in range(1, P + 1)):
             outcome = "parts"
@@ -283,7 +327,7 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
         stop(i)
     if outcome == "found":
         keep = [found] + [i for i in sorted(done) if i != found and not is_hunt(i)]
-    elif outcome == "whole":
+    elif outcome in ("whole", "memory"):
         keep = [0]
     else:
         keep = [i for i in sorted(done) if is_part(i)]
@@ -291,7 +335,7 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
     codes = [done[i][0] for i in keep]
     if outcome == "found":
         rc = 10
-    elif outcome == "timeout":
+    elif outcome in ("timeout", "memory"):
         rc = None
     elif any(c not in (0, 10) for c in codes):
         rc = next(c for c in codes if c not in (0, 10))
@@ -299,12 +343,15 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
         rc = 10 if 10 in codes else 0
     if outcome == "timeout":
         output += f"\n*** CBMC timed out after {timeout_s:.0f} s ***"
-    return {"cmd": base_cmd, "returncode": rc, "output": output, "timeout": outcome == "timeout",
+    if outcome == "memory":
+        output += "\n*** CBMC ran out of memory on this server ***"
+    return {"cmd": base_cmd, "returncode": rc, "output": output, "timeout": outcome in ("timeout", "memory"),
+            "out_of_memory": outcome == "memory",
             "seconds": time.time() - t0, "parts": (P if split else 1),
             "decided_by": {"found": "small inputs" if found is not None and is_hunt(found) else
                            ("a part" if found is not None and is_part(found) else "the whole run"),
                            "whole": "the whole run", "parts": f"all {P} parts",
-                           "timeout": "-"}[outcome]}
+                           "timeout": "-", "memory": "-"}[outcome]}
 
 
 LOOP_RE = re.compile(r"^Loop (\S+):", re.M)
