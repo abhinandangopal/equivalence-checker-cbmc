@@ -118,9 +118,10 @@ around it and a suggestion for how to rewrite it.
 
 ## Ways to pick the programs
 
-* **Upload two files**: any combination of C and Python. Pick a function in each. If both files have several
+* **Two programs**: for each program, upload a file or paste the code (the language is detected, or pick C /
+  Python). Any combination of C and Python. Pick a function in each. If both files have several
   functions with the same names, **Check all N functions with the same name** checks every pair and shows a table.
-* **One file: compare two of its functions**: upload one file and pick two functions in it.
+* **One program: compare two of its functions**: upload or paste one program and pick two functions in it.
 * **Use a sample pair**: the built-in examples below.
 
 ## Samples (`samples/`)

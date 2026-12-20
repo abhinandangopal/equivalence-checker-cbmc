@@ -96,23 +96,39 @@ with st.expander("How is Python converted to C?"):
     st.markdown(open(os.path.join(os.path.dirname(__file__), "docs", "python_to_c.md"), encoding="utf-8").read())
 
 # ----------------------------------------------------------------------------- inputs
-mode = st.radio("Programs", ["Upload two files", "One file: compare two of its functions", "Use a sample pair"],
-                horizontal=True)
+TWO, ONE, SAMPLE = "Two programs", "One program: compare two of its functions", "Use a sample pair"
+mode = st.radio("Programs", [TWO, ONE, SAMPLE], horizontal=True)
 files = {}
 expected = None
 single = False
-if mode == "Upload two files":
+
+
+def program_input(col, label, key):
+    """Upload a file or paste the code. Returns (filename, text) or None."""
+    how = col.radio(f"{label}", ["Upload a file", "Paste code"], horizontal=True, key=f"how{key}")
+    if how == "Upload a file":
+        f = col.file_uploader(f"{label} (.c or .py)", type=["c", "py", "h", "txt"], key=f"up{key}",
+                              label_visibility="collapsed")
+        return (f.name, f.getvalue().decode("utf-8", errors="replace")) if f else None
+    lang = col.selectbox("Language", ["Detect automatically", "C", "Python"], key=f"lang{key}")
+    text = col.text_area(f"{label} code", height=300, key=f"code{key}", label_visibility="collapsed",
+                         placeholder="Paste the C or Python code here, then press Ctrl+Enter")
+    if not text.strip():
+        return None
+    ext = {"C": ".c", "Python": ".py"}.get(lang, "")
+    return (f"pasted_{key}{ext}", text)
+
+
+if mode == TWO:
     u1, u2 = st.columns(2)
-    fa = u1.file_uploader("Program A (.c or .py)", type=["c", "py", "h", "txt"], key="ua")
-    fb = u2.file_uploader("Program B (.c or .py)", type=["c", "py", "h", "txt"], key="ub")
-    if fa and fb:
-        files = {"A": (fa.name, fa.getvalue().decode("utf-8", errors="replace")),
-                 "B": (fb.name, fb.getvalue().decode("utf-8", errors="replace"))}
-elif mode == "One file: compare two of its functions":
-    f1 = st.file_uploader("Program (.c or .py) with at least two functions", type=["c", "py", "h", "txt"], key="u1")
-    if f1:
-        text = f1.getvalue().decode("utf-8", errors="replace")
-        files = {"A": (f1.name, text), "B": (f1.name, text)}
+    pa = program_input(u1, "Program A", "A")
+    pb = program_input(u2, "Program B", "B")
+    if pa and pb:
+        files = {"A": pa, "B": pb}
+elif mode == ONE:
+    p1 = program_input(st, "Program with at least two functions", "S")
+    if p1:
+        files = {"A": p1, "B": p1}
         single = True
 else:
     titles = [s[0] for s in SAMPLES]
@@ -124,7 +140,7 @@ else:
     st.caption(f"Expected answer for this sample: **{expected}**")
 
 if not files:
-    st.info("Upload both programs to start (or choose “Use a sample pair”).")
+    st.info("Upload or paste both programs to start (or choose “Use a sample pair”).")
     st.stop()
 
 progs = {k: pipeline.load_program(k, *files[k]) for k in ("A", "B")}
@@ -139,12 +155,12 @@ if single:
         st.stop()
     names = [f["name"] for f in p.functions]
     if len(names) < 2:
-        st.error("This file has only one function: upload a file with two functions to compare.")
+        st.error("This file has only one function: give a program with two functions to compare.")
         st.stop()
     c1, c2 = st.columns(2)
     sig = lambda n, p=p: next(f["signature"] for f in p.functions if f["name"] == n)
     ia, ib = 0, 1
-    if mode == "Use a sample pair":
+    if mode == SAMPLE:
         ia, ib = names.index(sample_funcs[0]), names.index(sample_funcs[1])
     chosen["A"] = c1.selectbox("Function A", names, index=ia, key=f"sfA{p.filename}", format_func=sig)
     chosen["B"] = c2.selectbox("Function B", names, index=ib, key=f"sfB{p.filename}", format_func=sig)
