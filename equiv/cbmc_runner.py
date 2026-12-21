@@ -27,7 +27,11 @@ def case_command(files, lo, hi):
 
 def cbmc_command(files, unwind, unwindset=None, split=None):
     cmd = ["cbmc", "--gcc", DATA_MODEL, *files, "--function", "main", "--unwind", str(unwind)]
-    if split:
+    if split and split.startswith("-D "):       # a part given by the bounds of the harness' loops
+        cmd += split.split()
+        if "-D OP_" in split:                   # calls to a class: leave out what the results do not depend on
+            cmd.append("--slice-formula")
+    elif split:
         cmd += ["-D", f"EQUIV_SPLIT=({split})"]
     if unwindset:
         cmd += ["--unwindset", ",".join(f"{k}:{v}" for k, v in sorted(unwindset.items()))]
@@ -44,8 +48,8 @@ def loop_id(prop_id):
     return None
 
 
-def run(workdir, files, unwind, timeout_s=120, unwindset=None):
-    cmd = cbmc_command(files, unwind, unwindset)
+def run(workdir, files, unwind, timeout_s=120, unwindset=None, extra=()):
+    cmd = cbmc_command(files, unwind, unwindset) + list(extra)
     exe = which("cbmc")
     if not exe:
         return {"cmd": cmd, "returncode": None, "output": "cbmc was not found on PATH.", "timeout": False, "seconds": 0}
@@ -233,11 +237,12 @@ def process_memory_gb(pid):
     return None
 
 
+ALL_VALUES = "-D EQUIV_ALL_VALUES"
 PRODUCTS = 10000        # number of the extra run with EQUIV_SHARED_PRODUCTS
 
 
 def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=(), split_after=8.0,
-                  products=False):
+                  products=False, parts_only=False):
     """Check all inputs with one CBMC run, and use the other CPU cores to get the answer sooner.
 
     * the whole run starts at once, with `hunts` next to it: the same check on small inputs only (a subset,
@@ -247,7 +252,9 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
     * with `products`, one more run treats x * y as an unknown number that is the same in both programs
       (EQUIV_PRODUCT in equiv_prelude.h): if everything holds there it holds, otherwise that run is ignored.
     The answer comes from whichever settles first: a difference found by any run, the whole run finishing,
-    or every part finishing (a property holds if it holds in every part)."""
+    or every part finishing (a property holds if it holds in every part).
+    With `parts_only` there is no whole run: the parts (smallest first) are the check, as many at a time as
+    the memory allows, one after the other on a small server."""
     exe = which("cbmc")
     t0 = time.time()
     base_cmd = cbmc_command(files, unwind, unwindset)
@@ -262,14 +269,24 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
     P = len(parts)
     is_part = lambda i: 1 <= i <= P
     is_hunt = lambda i: P < i < PRODUCTS
+    # a hunt with every value (EQUIV_ALL_VALUES): a difference there is kept apart from the answer for the
+    # range, as the caller checks it by running the programs first
+    is_edge = lambda i: is_hunt(i) and conds[i].startswith(ALL_VALUES)
+    edge = None
+    edge_wait = None
     free = free_memory_gb()
     slots = max(2, int((free - 1.5) / 1.0)) if free is not None else 1 + max(P, len(hunts))
     low_memory = free is not None and free < 4.0
-    if low_memory:
+    if parts_only and parts:
+        hunts = []
+        conds = ["1"] + parts
+        slots = 1 if low_memory else max(1, min(slots, (os.cpu_count() or 2) - 1))
+    elif low_memory:
         # a small server: only the whole run, with a memory cap so it cannot take the app down with it
         hunts, slots, P = [], 1, 0
-        conds = ["1"]
+        conds = ["1"] + [c for c in conds if c.startswith(ALL_VALUES)]     # the run with every value goes last
     cap_gb = max(0.5, free - 0.4) if low_memory else None
+    capped = lambda i: i in (0, PRODUCTS) or parts_only
     procs, done = {}, {}
 
     def start(i):
@@ -282,7 +299,7 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
             flags = subprocess.BELOW_NORMAL_PRIORITY_CLASS if (i not in (0, PRODUCTS) and os.name == "nt") else 0
             proc = subprocess.Popen([exe] + cmd[1:], cwd=workdir, stdout=out, stderr=subprocess.STDOUT,
                                     env=tool_env(), creationflags=flags,
-                                    preexec_fn=_memory_cap(cap_gb if i in (0, PRODUCTS) else None))
+                                    preexec_fn=_memory_cap(cap_gb if capped(i) else None))
         except OSError:
             out.close()
             return False
@@ -297,6 +314,8 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
 
     queue = ([PRODUCTS] if products else []) + [0] + [P + 1 + k for k in range(len(hunts))]
     split = shared = False
+    if parts_only and P:
+        queue, split = list(range(1, P + 1)), True
     found, outcome = None, None
     while True:
         while queue and len(procs) < slots:
@@ -317,6 +336,11 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
                     break
                 continue
             done[i] = (proc.returncode, text)
+            if is_edge(i):
+                if proc.returncode == 10 and any(x["status"] == "FAILURE" and x["kind"] == "equivalence"
+                                                 for x in parse_results(text)):
+                    edge = text
+                continue
             if proc.returncode == 10 and any(x["status"] == "FAILURE" and x["kind"] in ("equivalence", "pyoverflow")
                                              for x in parse_results(text)):
                 found = i
@@ -324,6 +348,15 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
         if found is not None:
             outcome = "found"
             break
+        edges = [i for i in range(len(conds)) if is_edge(i)]
+        if 0 in done and done[0][0] == 0 and edge is None and edges and not all(i in done for i in edges) and \
+                (edge_wait is None or time.time() < edge_wait) and time.time() - t0 < timeout_s:
+            # the range is proved: give the run with every value a few more seconds
+            if edge_wait is None:
+                edge_wait = time.time() + 12
+                queue = [i for i in edges if i not in procs and i not in done]
+            time.sleep(0.2)
+            continue
         if 0 in done:
             rc0, text0 = done[0]
             if rc0 not in (0, 10) and (rc0 < 0 or "bad_alloc" in text0 or "ut of memory" in text0
@@ -335,9 +368,14 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
         if split and all(i in done for i in range(1, P + 1)):
             outcome = "parts"
             break
+        if parts_only and P and any(i in done and done[i][0] not in (0, 10) for i in range(1, P + 1)):
+            bad = next(i for i in range(1, P + 1) if i in done and done[i][0] not in (0, 10))
+            done[0] = done[bad]
+            outcome = "memory" if done[bad][0] < 0 or "memory" in done[bad][1].lower()[-300:] else "whole"
+            break
         if not split and P and time.time() - t0 > split_after:
             split = True
-            for i in [i for i in procs if is_hunt(i)]:
+            for i in [i for i in procs if is_hunt(i) and not is_edge(i)]:
                 stop(i)                                  # their cores go to the parts
             # each part needs about as much memory as the whole run uses now: start only as many as fit,
             # so the whole run is never pushed into swapping (that once made it 2.5x slower)
@@ -384,7 +422,10 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
     if outcome == "memory":
         output += "\n*** CBMC ran out of memory on this server ***"
     return {"cmd": base_cmd, "returncode": rc, "output": output, "timeout": outcome in ("timeout", "memory"),
+            "edge_output": edge if outcome == "whole" and rc == 0 else None,
             "out_of_memory": outcome == "memory",
+            "parts_proved": [conds[i] for i in sorted(done) if is_part(i) and done[i][0] == 0],
+            "proved_text": next((done[i][1] for i in sorted(done) if is_part(i) and done[i][0] == 0), ""),
             "seconds": time.time() - t0, "parts": (P if split else 1),
             "decided_by": {"found": "small inputs" if found is not None and is_hunt(found) else
                            ("a part" if found is not None and is_part(found) else "the whole run"),

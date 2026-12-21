@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass, field
 from typing import List, Optional
 
+from . import py_classes
 from . import c_frontend, py_frontend, harness, cbmc_runner, concrete, py_defaults, matrix_pair
 
 
@@ -83,6 +84,8 @@ class Program:
     tree: object = None                 # Python ast.Module or pycparser AST
     preprocessed: str = ""
     typedefs: dict = field(default_factory=dict)
+    class_name: str = ""                # a file of classes: the class whose calls are compared
+    class_methods: list = field(default_factory=list)
 
 
 @dataclass
@@ -119,6 +122,11 @@ def load_program(label, filename, source):
     p.lang, p.lang_reason = detect_language(filename, p.source)
     try:
         if p.lang == "python":
+            made = py_classes.driver(ast.parse(p.source))
+            if made:        # only classes: the function that makes the calls is added to the program
+                p.source = p.source.rstrip("\n") + "\n\n\n# added by the checker: the same calls on both classes\n" + \
+                    made[0]
+                p.class_name, p.class_methods = made[1], made[2]
             p.tree = py_frontend.parse_python(p.source, filename)
             p.functions = py_frontend.list_functions(p.tree)
             p.tree = py_defaults.expand(p.tree)         # C has no default parameter values
@@ -147,6 +155,8 @@ def program_entry(prog):
     return None
 
 
+GRAPH_SMALL = 3         # graphs: numbers of nodes, and node numbers, from -3 to 3
+SMALL = 5               # largest number tried when an input is the length of a list, or a node of a graph
 SINGLE_SLICE = 8        # seconds of the whole CBMC run alone before the inputs are also split across cores
 
 
@@ -176,7 +186,11 @@ def _py_node(prog, func):
 def _python_input_count(prog, func):
     """How many inputs a Python function has."""
     f = _py_node(prog, func)
-    return len(py_frontend.python_inputs([a.arg for a in f.args.args], py_frontend.guess_param_types(f))[0])
+    try:
+        return len(py_frontend.python_inputs([a.arg for a in f.args.args], py_frontend.guess_param_types(f),
+                                             py_frontend.tuple_widths(f))[0])
+    except py_frontend.Unsupported:     # reported when the function itself is translated
+        return len(f.args.args)
 
 
 def _leave_out_defaults(prog, func, other, other_func, other_sig):
@@ -211,6 +225,12 @@ def _c_side(prog, func, other=None, other_func=None):
             sig, wrapper = c_frontend.with_out_params(sig, outs)
             tu += wrapper
             gcc_src += wrapper
+        elif extra > 0 and sig.ret_cat is None and c_frontend.out_array(node):
+            got = c_frontend.with_out_array(sig, c_frontend.out_array(node))
+            if got:
+                sig, wrapper = got
+                tu += wrapper
+                gcc_src += wrapper
     if marked:
         sig.exc_symbol = f"prog{prog.label}_div0_get"
     return sig, tu, mapping, gcc_src
@@ -243,6 +263,8 @@ def _py_overrides(prog, func, other_sig):
                 ov[n] = "int"
             else:
                 ov[n] = inp.cat
+    if other_sig.ret_cat == "char":
+        ov[py_frontend.RETURN] = "char"
     return ov
 
 
@@ -351,6 +373,35 @@ def _real_outcome(r, sig):
     return "returns nothing"
 
 
+HANG_SECONDS = 5
+
+
+def _hangs(R, pa, pb, sa, sb, gcc_srcs, run, unw_f, s):
+    """A loop that CBMC could not unwind far enough: on the input of its trace, does one program finish while the
+    other runs on and on? -> (case, side that hangs, (other side, what it did)) or None."""
+    try:
+        trace = cbmc_runner.trace_for(run["output"], unw_f[0]["id"])
+        if not trace:
+            return None
+        case = _cex_from_trace(cbmc_runner.trace_values(trace), sa, sb, s.maxn)[0]
+    except Exception:       # noqa: BLE001 - no trace: nothing to run
+        return None
+    done = {}
+    for prog, sig, side in ((pa, sa, "A"), (pb, sb, "B")):
+        try:
+            r = _make_runner(prog, sig, gcc_srcs.get(side), R.workdir).run([case], timeout=HANG_SECONDS)[0]
+            done[side] = _real_outcome(r, sig)
+        except concrete.RunnerError as e:
+            if "did not finish" not in str(e):
+                return None
+            done[side] = None
+    hung = [k for k, v in done.items() if v is None]
+    if len(hung) != 1:
+        return None
+    other = "B" if hung[0] == "A" else "A"
+    return case, hung[0], (other, done[other])
+
+
 def _make_runner(prog, sig, gcc_src, workdir):
     if prog.lang == "python":
         return concrete.PySide(sig, prog.source, prog.filename, prog.label)
@@ -416,6 +467,8 @@ def check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> Re
         except Exception:  # noqa: BLE001 - a broken cache must never break a check
             key = None
     R = _check(pa, pb, func_a, func_b, s)
+    if R.answer == "YES":
+        R = _check_aliased(pa, pb, func_a, func_b, s, R)
     # only answers that do not depend on how busy the computer was (not time-outs)
     if key and (R.answer in ("YES", "NO") or R.errors):
         try:
@@ -425,6 +478,65 @@ def check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> Re
         except Exception:  # noqa: BLE001
             pass
     return R
+
+
+ALIAS = "__same"
+
+
+def _alias_wrapper(prog, func):
+    """f(int *x, int *y) -> (names of x and y, C source of f__same(int *x) that calls f(x, x)), or None.
+
+    Two pointer parameters of the same type (without a length: pointers to one variable) may point to the same
+    variable when the function is called; the separate copies the harness gives them never do."""
+    from pycparser import c_ast, c_generator
+    node = next((f["node"] for f in prog.functions if f["name"] == func), None)
+    if node is None or node.decl.type.args is None:
+        return None
+    params = [p for p in node.decl.type.args.params if isinstance(p, c_ast.Decl)]
+    sig = c_frontend.c_signature(node, "x", prog.typedefs)
+    single = [c.name for c in sig.cparams if c.role == "array" and not sig.inputs[c.input_index].has_len
+              and sig.inputs[c.input_index].kind == "array" and "const" not in c.ctype]
+    gen = c_generator.CGenerator()
+    ptrs = [p for p in params if p.name in single and isinstance(p.type, c_ast.PtrDecl)]
+    pair = next(((x, y) for k, x in enumerate(ptrs) for y in ptrs[k + 1:]
+                 if gen.visit(x.type) == gen.visit(y.type)), None)
+    if pair is None:
+        return None
+    x, y = pair
+    decl = [gen.visit(p) for p in params if p is not y]
+    args = [x.name if p is y else p.name for p in params]
+    ret = gen.visit(node.decl.type.type)
+    call = f"{func}({', '.join(args)})"
+    body = f"{call};" if ret.strip() == "void" else f"return {call};"
+    return (x.name, y.name), f"\n{ret} {func}{ALIAS}({', '.join(decl)}) {{ {body} }}\n"
+
+
+def _check_aliased(pa, pb, func_a, func_b, s, R):
+    """After a YES for two C functions with pointer parameters: are they still equal when the pointers point to
+    the same variable (swap(&v, &v))?"""
+    if pa.lang != "c" or pb.lang != "c":
+        return R
+    try:
+        wa, wb = _alias_wrapper(pa, func_a), _alias_wrapper(pb, func_b)
+        if not wa or not wb:
+            return R
+        qa = load_program("A", pa.filename, pa.source + wa[1])
+        qb = load_program("B", pb.filename, pb.source + wb[1])
+        if qa.error or qb.error:
+            return R
+        R2 = _check(qa, qb, func_a + ALIAS, func_b + ALIAS, s)
+    except Exception:       # noqa: BLE001 - the answer for separate variables stands
+        return R
+    if R2.answer != "NO":
+        return R
+    x, y = wa[0]
+    R2.headline = (f"When {x} and {y} point to the same variable (a call like {func_a}(&v, &v)), the functions "
+                   f"differ. {R2.headline} (Here {x} stands for both.) For two different variables they give the "
+                   "same result.")
+    R2.stages = R.stages + [Stage("9. Pointers to the same variable", "ok",
+                                  f"Calls where `{x}` and `{y}` are the same pointer were checked separately: "
+                                  f"`{func_a}{ALIAS}` calls `{func_a}({x}, {x})`.")] + R2.stages
+    return R2
 
 
 def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> Result:
@@ -487,6 +599,8 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         maxlist = max(maxlist, min(40, 2 * (digits + 1)))     # room for a line of two numbers
     # a table with a fixed size in the source, such as [0] * 256, must fit in a translated list
     maxlist = max([maxlist] + [n for p in (pa, pb) if p.lang == "python" for n in _list_sizes(p.tree)])
+    if any(p.lang == "python" and re.search(r"\.extend\(|\+=", p.source) for p in (pa, pb)):
+        maxlist = max(maxlist, 2 * s.maxn)      # two input lists joined together
     for p, fn, other in ((pa, func_a, pb), (pb, func_b, pa)):
         if p.lang != "python":
             continue
@@ -594,6 +708,19 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         while (r[1] - r[0]) // 10 >= 20 and len(ranges) < 4:
             r = (r[0] // 10 if r[0] < 0 else r[0], r[1] // 10 if r[1] > 0 else r[1])
             ranges.append(r)
+    small = tuple(max(-SMALL, min(SMALL, x)) for x in s.int_range or (-SMALL, SMALL))
+    can_shrink = s.auto_narrow and numeric and not io_any and small not in ranges and small[0] < small[1]
+    graph = s.auto_narrow and not io_any and matrix_pair.is_matrix_pair(sa, sb) and bool(matrix_pair.smallest(sa, sb))
+    if graph:
+        # lists of pairs are mostly the edges of a graph: the number of nodes is one of the inputs, and a list
+        # of that length does not fit in the model for large numbers. Every small graph is checked, one
+        # number of nodes and one number of edges per CBMC run
+        ranges = [tuple(max(-GRAPH_SMALL, min(GRAPH_SMALL, x)) for x in s.int_range or (-GRAPH_SMALL, GRAPH_SMALL))]
+        can_shrink = False
+        if pa.class_methods and pa.class_methods == pb.class_methods:
+            for x in sa.inputs + sb.inputs:     # calls to a class: which method each call goes to
+                if getattr(x, "max_rows", None):
+                    x.ops = len(pa.class_methods)
     # text inputs: if any character at all takes too long, all texts made of four characters are checked
     alphabet = None
     letters = ""
@@ -615,14 +742,17 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
     narrow_why = "in time"
     loops = None
     used_maxch = s.maxch
+    edge_found = False      # a difference outside the range, found by the run with every value
     outgrown = None         # an input where a Python integer does not fit in the 64-bit model
     settled = False         # decided value by value, without the runs below
     proved = None           # (lo, hi, run) proved value by value
     one = harness.one_number(sa, sb, io_cfg, program)
-    vrange = (1, 127) if one and one[2] == "char" else next((r for r in ranges if r), None)
+    both_c = pa.lang == pb.lang == "c"
+    vrange = ((0, 255) if any(x.inputs[0].unsigned for x in (sa, sb)) else (-128, 127)) if one and one[2] == "char" \
+        and both_c else (1, 127) if one and one[2] == "char" else next((r for r in ranges if r), None)
     if one and vrange:
         lo, hi = vrange
-        if any(x.inputs[0].unsigned for x in (sa, sb)):
+        if any(x.inputs[0].unsigned for x in (sa, sb)) and (both_c or all(x.inputs[0].unsigned for x in (sa, sb))):
             lo = max(lo, 0)
         hsrc, _ = harness.generate(sa, sb, s.maxn, vrange if one[2] == "int" else ranges[0], s.compare_arrays, maxlist,
                                    io_cfg)
@@ -659,6 +789,28 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
             run = proved[2]
             rng = s.int_range
         settled = run is not None
+        if settled and run["returncode"] == 0 and one[2] == "int" and rng:
+            # proved for the range: a quick run with every value (INT_MIN, ...); a difference there counts only
+            # if the real programs show it too
+            hall, _ = harness.generate(sa, sb, s.maxn, None, s.compare_arrays, maxlist, io_cfg)
+            with open(os.path.join(R.workdir, "harness_all.c"), "w", encoding="utf-8") as f:
+                f.write(hall)
+            er = cbmc_runner.run(R.workdir, ["harness_all.c"] + files[1:], 66, min(20, 0.15 * s.timeout),
+                                 extra=["-D", "EQUIV_ALL_VALUES"])
+            bad = [x for x in cbmc_runner.parse_results(er["output"]) if x["kind"] == "equivalence"
+                   and x["status"] == "FAILURE"] if er["returncode"] == 10 else []
+            if bad:
+                try:
+                    ecase = _cex_from_trace(cbmc_runner.trace_values(cbmc_runner.trace_for(er["output"], bad[0]["id"])),
+                                            sa, sb, s.maxn)[0]
+                    _, differs, _ = _confirm(R, pa, pb, sa, sb, gcc_srcs, ecase, s)
+                except Exception:       # noqa: BLE001 - the answer for the range stands
+                    differs = None
+                if differs is True:
+                    run = dict(er, parts=1, decided_by="a run with every value")
+                    edge_found = True
+                    with open(os.path.join(R.workdir, "harness_values.c"), "w", encoding="utf-8") as f:
+                        f.write(hall)
         if settled:
             hsrc = open(os.path.join(R.workdir, "harness_values.c"), encoding="utf-8").read()
             props = cbmc_runner.parse_results(run["output"])
@@ -701,6 +853,11 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         fixed = sorted({n + 2 for p in (pa, pb) for n in _fixed_bounds(p)})     # loops with a fixed length
         cap = max([s.unwind_cap(rng), base, model_bound] + fixed)
         parts = harness.split_parts(sa, sb, rng, s.maxn, io_cfg, program, n_parallel) if n_parallel > 1 else []
+        if graph:
+            parts = matrix_pair.graph_parts(sa, sb, rng)
+            if pa.class_methods and pa.class_methods == pb.class_methods:
+                parts = matrix_pair.class_parts(sa, sb, len(pa.class_methods), rng)
+            base = max(s.unwind, GRAPH_SMALL + 5)
         unwindset = {}
         if model_bound > base:
             # the loops of the models (printf, scanf, Python helpers) get the bound they need from the start;
@@ -710,14 +867,32 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
             unwindset = {lp: model_bound for lp in loops if not lp.startswith(("progA_", "progB_"))}
             if not loops:
                 base = model_bound
-        hunts = [c for c in (harness.small_inputs(sa, sb, rng, s.maxn, io_cfg, program, b) for b in (3, 30)) if c]
+        hunts = [] if graph else \
+            [c for c in (harness.small_inputs(sa, sb, rng, s.maxn, io_cfg, program, b) for b in (3, 30)) if c]
+        if rng and not program and not io_any and not matrix_pair.is_matrix_pair(sa, sb) and alphabet is None:
+            hunts.append(cbmc_runner.ALL_VALUES)        # INT_MIN, NaN, ...: values outside the range
         # recursion starts shallow (each level of a function that calls itself twice doubles the work)
         unwindset.update({f: REC_START for f in rec_funcs})
         products = matrix_pair.is_matrix_pair(sa, sb) and any(
             "EQUIV_PRODUCT(" in open(os.path.join(R.workdir, f), encoding="utf-8").read() for f in ("progA.c", "progB.c"))
         while True:
             run = cbmc_runner.run_portfolio(R.workdir, files, base, range_deadline - time.time(), unwindset,
-                                            parts, hunts, SINGLE_SLICE, products)
+                                            parts, hunts, SINGLE_SLICE, products, parts_only=graph)
+            if run.get("edge_output"):
+                # the range is proved, and the run with every value found a difference: it counts only if
+                # the real programs show it too (else it is C undefined behaviour, such as an overflow)
+                eprops = cbmc_runner.parse_results(run["edge_output"])
+                bad = next(x for x in eprops if x["kind"] == "equivalence" and x["status"] == "FAILURE")
+                try:
+                    ecase = _cex_from_trace(cbmc_runner.trace_values(cbmc_runner.trace_for(run["edge_output"], bad["id"])),
+                                            sa, sb, s.maxn)[0]
+                    _, differs, _ = _confirm(R, pa, pb, sa, sb, gcc_srcs, ecase, s)
+                except Exception:       # noqa: BLE001 - the answer for the range stands
+                    differs = None
+                if differs is True:
+                    run["output"], run["returncode"] = run["edge_output"], 10
+                    run["decided_by"] = "a run with every value"
+                    edge_found = True
             props = cbmc_runner.parse_results(run["output"])
             unw_f = [x for x in props if x["kind"] == "unwind" and x["status"] == "FAILURE"]
             # a counterexample found with loops not yet fully unwound is still a real run of both programs,
@@ -772,9 +947,39 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
                 if ri + 1 < len(ranges):
                     outgrown = case
                     continue
+        lists_full = not eq_fail and not io_any and not unw_f and s.auto_narrow and any(
+            x["status"] == "FAILURE" and x["kind"] == "capacity" and (
+                "grew past" in x["desc"]) for x in props)
+        if lists_full and time.time() < deadline - 2:
+            # a list whose length is one of the inputs ([0] * n) does not fit in the model: try small numbers
+            if can_shrink and not letters:
+                ranges[ri + 1:] = [small]
+                can_shrink = False
+            if ri + 1 < len(ranges) and not letters:
+                narrow_why = "without a list outgrowing the model"
+                continue
         if (not run["timeout"] and not too_much_output) or last or time.time() >= deadline - 2:
             break
         narrow_why = "inside the output limit" if too_much_output and not run["timeout"] else "in time"
+    if graph and pa.class_methods and run["timeout"] and run.get("parts_proved") and s.auto_narrow:
+        # out of time on the longest sequences of calls: every shorter sequence may still be proved
+        proved = set(run["parts_proved"])
+        calls_of = lambda p: int(re.search(r"-D LO_dim_\w+?=(\d+)", p).group(1))
+        most_calls = max(calls_of(p) for p in parts)
+        best = next((d for d in range(most_calls - 1, 2, -1)
+                     if all(p in proved for p in parts if calls_of(p) <= d)), None)
+        if best:
+            run = dict(run, timeout=False, returncode=0, output=run["proved_text"],
+                       decided_by=f"every sequence of up to {best} calls")
+            props = cbmc_runner.parse_results(run["output"])
+            eq_fail = False
+            for x in sa.inputs + sb.inputs:
+                if getattr(x, "max_rows", None):
+                    x.max_rows = best
+            attempts.append({"run": len(attempts) + 1, "input range": f"[{rng[0]}, {rng[1]}]", "unwind": base,
+                             "per-loop bounds": "-", "seconds": 0, "parallel parts": len(proved),
+                             "decided by": run["decided_by"],
+                             "result": f"all properties hold for up to {best} calls ({most_calls} did not finish)"})
     used = rng
     if one and one[2] == "char" and settled:
         pass
@@ -784,6 +989,17 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
     elif text_io and program and used_maxch != s.maxch:
         narrow_note = (f"CBMC could not finish on inputs of up to {s.maxch} characters {narrow_why}, so the input "
                        f"was shortened to at most {used_maxch} characters.")
+    elif graph and used != s.int_range and any(getattr(x, "max_rows", 0) for x in sa.inputs):
+        narrow_note = (f"The two classes get the same sequence of calls ({', '.join(pa.class_methods)}), and the results "
+                       f"of the calls are compared. Every sequence of up to "
+                       f"{max(matrix_pair.largest(sa, sb).values())} calls is checked, with numbers from {used[0]} "
+                       f"to {used[1]} (the object is made with each of these numbers too), one CBMC run for each "
+                       f"number of calls. Longer sequences are not covered.")
+    elif graph and used != s.int_range:
+        narrow_note = (f"The inputs look like a graph (a number and a list of pairs), so every small case is checked: "
+                       f"numbers from {used[0]} to {used[1]} (also as node numbers in the pairs) and lists of 0 to "
+                       f"{matrix_pair.MAX_SIDE} pairs, one CBMC run for each number of nodes and of pairs. Larger "
+                       f"graphs are not covered.")
     elif used != s.int_range:
         narrow_note = (f"CBMC could not finish on the full input range "
                        f"({'all values' if s.int_range is None else f'[{s.int_range[0]}, {s.int_range[1]}]'}) "
@@ -792,6 +1008,10 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         narrow_note = (narrow_note + " " if narrow_note else "") + (
             f"CBMC could not finish in time with every character, so the texts were limited to the four characters "
             f"{', '.join(repr(c) for c in alphabet)}.")
+    if edge_found:
+        narrow_note = (narrow_note + " " if narrow_note else "") + (
+            "The range was proved equal, but a quick extra run with every value (also outside the range) found the "
+            "difference below, and running both programs confirmed it.")
     rng_txt = f"integers limited to [{used[0]}, {used[1]}]" if used else "all integer values"
     if program and text_io:
         h_text = (f"Nondeterministic standard input: any text of 0..{used_maxch} characters (letters, digits, "
@@ -890,6 +1110,8 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
             call_a, call_b = f"A: {pa.filename} < {stdin!r}", f"B: {pb.filename} < {stdin!r}"
         else:
             case_txt = _fmt_case(sa.inputs, case) + (f", standard input {stdin!r}" if io_any else "")
+            if pa.class_methods and pa.class_methods == pb.class_methods:
+                case_txt = _calls_text(pa, case) or case_txt
             call_a = f"A: {sa.name}({_fmt_case(sa.inputs, case)})"
             call_b = f"B: {sb.name}({_fmt_case(sb.inputs, case)})"
         if what == "overflow":
@@ -946,6 +1168,19 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         return _finish(R, "NOT EQUIVALENT", "NO", "CBMC counterexample",
                        f"The programs differ on {case_txt}: A {model['A']}, B {model['B']}.", "")
 
+    if unw_f and not program and not io_any and not eq_f:
+        hang = _hangs(R, pa, pb, sa, sb, gcc_srcs, run, unw_f, s)
+        if hang:
+            case, side, other = hang
+            st.append(Stage("8. Counterexample", "ok",
+                            f"A loop needed more unwinding than the maximum on {_fmt_case(sa.inputs, case)}. Both real "
+                            f"programs were run on that input: program {other[0]} finished ({other[1]}), program "
+                            f"{side} did not finish within {HANG_SECONDS} s."))
+            R.counterexample = [{"input": i.name, "value": _show_value(v, i.cat, i.kind == 'string')}
+                                for i, v in zip(sa.inputs, case)]
+            return _finish(R, "NOT EQUIVALENT", "NO", "CBMC + running both programs",
+                           f"On {_fmt_case(sa.inputs, case)} program {side} never stops (it was still running after "
+                           f"{HANG_SECONDS} s), while program {other[0]} {other[1]}.", "")
     reasons = []
     if unw_f:
         reasons.append(f"some loops/recursion still need more unwinding than the maximum ({cap}) - they may not "
@@ -1004,12 +1239,30 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
                    (f" {narrow_note}" if narrow_note else ""), "")
 
 
+def _calls_text(prog, case):
+    """The calls of a counterexample for two classes, as code: c = LRUCache(2); c.put(0, 3); c.get(0)."""
+    try:
+        c = py_classes.main_class(ast.parse(prog.source))
+        methods = py_classes.public_methods(c)
+        names = sorted(methods)
+        init = [str(v) for v in case[:-1]]
+        steps = []
+        for row in case[-1]:
+            row = [int(x) for x in row]
+            m = methods[names[row[0] % len(names)]]
+            k = len(m.args.args) - 1 - len(m.args.defaults)
+            steps.append(f"{m.name}({', '.join(str(x) for x in row[1:1 + k])})")
+        return f"{c.name}({', '.join(init)}), then " + ", ".join(steps) if steps else ""
+    except Exception:       # noqa: BLE001 - the plain view is still right
+        return ""
+
+
 def _case_sizes(sa, sb, case):
     """The value of every size parameter in a concrete case with matrices."""
     dims = {}
     for v, labels in zip(case, matrix_pair.shapes(sa, sb)[0]):
         for name, n in zip(labels or [], [len(v), len(v[0]) if v and isinstance(v[0], list) else 0] if labels else []):
-            if isinstance(name, str):
+            if isinstance(name, str) and (n or name not in dims):
                 dims[name] = n
     for s in (sa, sb):
         for c in s.cparams:
@@ -1039,12 +1292,33 @@ def _confirm(R, pa, pb, sa, sb, gcc_srcs, case, s, stdin=None, program=False):
                 got.append(matrix_pair.outcome(sig, r, case, dims))
             eq, ta, tb = matrix_pair.same(*got)
             return {"A": ta, "B": tb}, (not eq), ""
-        ra = _make_runner(pa, sa, gcc_srcs.get("A"), R.workdir).run([case], stdin=stdin or "")[0]
-        rb = _make_runner(pb, sb, gcc_srcs.get("B"), R.workdir).run([case], stdin=stdin or "")[0]
+        got = {}
+        for p, sig in ((pa, sa), (pb, sb)):
+            try:
+                got[p.label] = _make_runner(p, sig, gcc_srcs.get(p.label), R.workdir).run(
+                    [case], stdin=stdin or "", timeout=HANG_SECONDS * 2)[0]
+            except concrete.RunnerError as e:
+                if "did not finish" not in str(e):
+                    raise
+                got[p.label] = None
+        if (got["A"] is None) != (got["B"] is None):        # one of them never stops
+            out = {k: (_real_outcome(r, sig) if r is not None else
+                       f"never stops (still running after {HANG_SECONDS * 2} s)")
+                   for (k, r), sig in zip(got.items(), (sa, sb))}
+            return out, True, "one program never stops"
+        if got["A"] is None:
+            return None, None, "neither program finished"
+        ra, rb = got["A"], got["B"]
     except concrete.RunnerError as e:
         return None, None, f"the real programs could not be run: {e}"
     eq, why = concrete.same_result(ra, rb, sa, sb, s.compare_arrays, stdin is not None, s.strict_ws)
     out = {"A": _real_outcome(ra, sa), "B": _real_outcome(rb, sb)}
+    if why == "arrays differ after the call":       # the same result, but the arrays it was given differ
+        names = [i.name for i in sa.inputs if i.kind != "scalar"]
+        for k, r in (("A", ra), ("B", rb)):
+            arrs = r.get("arrays") or []
+            if names and "changes the array" not in out[k]:
+                out[k] += ", and leaves " + ", ".join(f"{n} = {v}" for n, v in zip(names, arrs))
     if stdin is not None:
         for k, r in (("A", ra), ("B", rb)):
             out[k] += "; prints " + repr(concrete.normalize_output(r.get("out") or "", s.strict_ws))
@@ -1227,8 +1501,12 @@ def _text_literals(prog):
 
 def _string_literals(prog):
     """The string literals of a program (their length bounds the loops of the printf model)."""
-    if prog.lang == "python":
-        return [n.value for n in ast.walk(prog.tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+    if prog.lang == "python":      # messages of exceptions are never copied
+        skip = {id(c) for n in ast.walk(prog.tree) if isinstance(n, (ast.Raise, ast.Assert)) for c in ast.walk(n)}
+        skip |= {id(n.body[0].value) for n in ast.walk(prog.tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef,
+                 ast.Module)) and n.body and isinstance(n.body[0], ast.Expr)}
+        return [n.value for n in ast.walk(prog.tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                and id(n) not in skip]
     return [m.group(0) for m in re.finditer(r'"(?:\\.|[^"\\\n])*"', prog.source)]
 
 

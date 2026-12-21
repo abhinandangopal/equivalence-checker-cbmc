@@ -429,6 +429,77 @@ def out_params(fd, typedefs):
     return [n for n in ptrs if state[n]["write"] and not state[n]["read"]]
 
 
+def out_array(fd):
+    """The one non-const array parameter the function only fills in (out[i] = ...), never reads: a result."""
+    ftype = fd.decl.type
+    if ftype.args is None:
+        return None
+    ptrs = [p.name for p in ftype.args.params if isinstance(p, c_ast.Decl) and isinstance(p.type, c_ast.PtrDecl)
+            and "const" not in (getattr(p.type.type, "quals", None) or [])]
+    state = {n: {"write": False, "read": False} for n in ptrs}
+
+    def walk(n):
+        if isinstance(n, c_ast.Assignment) and n.op == "=" and isinstance(n.lvalue, c_ast.ArrayRef) and \
+                isinstance(n.lvalue.name, c_ast.ID) and n.lvalue.name.name in state:
+            state[n.lvalue.name.name]["write"] = True
+            walk(n.lvalue.subscript)
+            walk(n.rvalue)
+            return
+        if isinstance(n, c_ast.ID) and n.name in state:
+            state[n.name]["read"] = True
+        for c in _children(n):
+            walk(c)
+
+    walk(fd.body)
+    outs = [n for n in ptrs if state[n]["write"] and not state[n]["read"]]
+    return outs[0] if len(outs) == 1 else None
+
+
+def with_out_array(sig, out):
+    """void f(const int *a, int *out, int n): a wrapper that returns out[0..n) as a list. The length of `out`
+    is the length of the input array, which takes it over."""
+    k = next(i for i, x in enumerate(sig.inputs) if x.name == out)
+    lens = [c for c in sig.cparams if c.role == "len" and c.input_index == k]
+    if not lens:
+        return None
+    arrays = [i for i, x in enumerate(sig.inputs) if x.kind == "array" and i != k]
+    if len(arrays) != 1 or sig.inputs[arrays[0]].has_len:
+        return None
+    src = sig.inputs[arrays[0]]
+    src.has_len = True
+    new_inputs = [x for i, x in enumerate(sig.inputs) if i != k]
+    idx = lambda i: new_inputs.index(sig.inputs[i])
+    new_cparams, call = [], []
+    et_out = next(c.ctype for c in sig.cparams if c.name == out).replace("const", "").strip()
+    for cp in sig.cparams:
+        if cp.name == out:
+            call.append("equiv_buf")
+            continue
+        if cp.role == "len" and cp.input_index == k:
+            new_cparams.append(CParam(cp.name, "len", idx(arrays[0]), cp.ctype))
+        else:
+            new_cparams.append(CParam(cp.name, cp.role, idx(cp.input_index), cp.ctype))
+        call.append(cp.name)
+    n = lens[0].name
+    cat = sig.inputs[k].cat
+    et = "double" if cat == "float" else "long long"
+    params = [f"{c.ctype}{' *' if c.role == 'array' else ' '}{c.name}" for c in new_cparams] + \
+        [f"{et} *equiv_out", "long long *equiv_out_len"]
+    name = sig.symbol + "__filled"
+    proto = f"void {name}({', '.join(params)})"
+    code = ["", f"/* '{out}' is only written: it is the result, with as many items as the input */", proto + " {",
+            f"    {et_out} equiv_buf[({n} > 0 ? {n} : 0) + 1];",
+            f"    {sig.symbol}({', '.join(call)});",
+            f"    long long equiv_n = {n} < 0 ? 0 : {n};",
+            f"    for (long long i = 0; i < equiv_n; i++) equiv_out[i] = ({et})equiv_buf[i];",
+            "    *equiv_out_len = equiv_n;", "}", ""]
+    new = Signature("c", sig.name, name, "array", et, new_inputs,
+                    new_cparams + [CParam("equiv_out", "out", -1, et), CParam("equiv_out_len", "outlen", -1, "long long")],
+                    proto, ret_elem_cat=cat)
+    new.uses_io = sig.uses_io
+    return new, "\n".join(code)
+
+
 def with_out_params(sig, outs):
     """The signature of a wrapper that returns [return value, *out1, *out2, ...], and the wrapper's C code."""
     new_inputs, new_cparams, call, decls = [], [], [], []

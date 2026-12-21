@@ -26,6 +26,8 @@ import os
 import re
 import zlib
 
+from . import py_nested, py_classes, py_rewrites
+from .py_nested import tuple_widths
 from . import py_defaults
 from .py_matrix import (COLUMNS, CELL, Forms, MATRIX_HELPERS, MatrixMixin, is_mat, is_num_list, mat_decls,
                         mat_of, row_type)
@@ -57,7 +59,8 @@ RANK = {"bool": 0, "int": 1, "float": 2}
 MATH_F1 = {"sqrt", "exp", "log", "log10", "log2", "sin", "cos", "tan", "atan", "cbrt"}
 MATH_F2 = {"atan2", "hypot", "fmod", "pow"}
 MATH_INT1 = {"floor", "ceil", "trunc"}
-MATH_CONST = {"pi": 3.141592653589793, "e": 2.718281828459045, "tau": 6.283185307179586}
+MATH_CONST = {"pi": 3.141592653589793, "e": 2.718281828459045, "tau": 6.283185307179586, "inf": float("inf"),
+              "nan": float("nan")}
 
 
 class Unsupported(Exception):
@@ -119,7 +122,7 @@ def suggest(msg):
 EXC_CODES = {"ZeroDivisionError": 1, "IndexError": 2, "KeyError": 3, "ValueError": 4, "AssertionError": 5,
              "TypeError": 6, "RecursionError": 7, "OverflowError": 8, "returned None": 9, "Exception": 10,
              "RuntimeError": 11, "ArithmeticError": 12, "LookupError": 13, "NotImplementedError": 14,
-             "EOFError": 15, "SystemExit": 16}
+             "EOFError": 15, "SystemExit": 16, "AttributeError": 17}
 EXC_NAMES = {v: k for k, v in EXC_CODES.items()}
 EXC_PARENTS = {"ArithmeticError": {"ZeroDivisionError", "OverflowError"},
                "LookupError": {"IndexError", "KeyError"}}
@@ -189,6 +192,8 @@ def join(a, b, node=None):
         return b
     if b is None or a == b:
         return a
+    if a == "none" and is_obj(b) or b == "none" and is_obj(a):     # an object or None
+        return a if is_obj(a) else b
     if is_mat(a) or is_mat(b):
         if is_mat(a) and is_mat(b):
             return "mat[float]"
@@ -264,7 +269,7 @@ def hint_type(ann):
             return ann.id
         if ann.id == "str":
             return "list[char]"
-        if ann.id in ("list", "List", "tuple", "Tuple", "Sequence"):
+        if ann.id in ("list", "List", "tuple", "Tuple", "Sequence", "deque", "Deque"):
             return "list[int]"
         if ann.id in ("set", "Set", "frozenset", "FrozenSet"):
             return "set[int]"
@@ -275,7 +280,7 @@ def hint_type(ann):
     if isinstance(ann, ast.Subscript) and isinstance(ann.value, ast.Name):
         base = ann.value.id
         inner = ann.slice.elts if isinstance(ann.slice, ast.Tuple) else [ann.slice]
-        if base in ("list", "List", "tuple", "Tuple", "Sequence"):
+        if base in ("list", "List", "tuple", "Tuple", "Sequence", "deque", "Deque"):
             if len(inner) == 1 and isinstance(inner[0], ast.Subscript):
                 h = hint_type(inner[0])
                 if is_num_list(h):
@@ -303,9 +308,7 @@ def ctype_of(t):
         return "_Bool"
     if t == "float":
         return "double"
-    if t is not None and is_obj(t):
-        return f"struct {_CUR['prefix']}{obj_class(t)} *"
-    return "long long"
+    return "long long"      # an object is a number: its place in the pool of its class (0 = None)
 
 
 def store_ctype(t):
@@ -321,8 +324,10 @@ def clit(v):
             raise Unsupported(f"integer constant {v} does not fit in 64 bits")
         return f"{v}LL" if v >= 0 else f"({v}LL)"
     if isinstance(v, float):
-        if v != v or v in (float("inf"), float("-inf")):
-            raise Unsupported("inf/nan constants are not supported")
+        if v != v:
+            return "(0.0 / 0.0)"        # NaN
+        if v in (float("inf"), float("-inf")):
+            return "(1.0 / 0.0)" if v > 0 else "(-1.0 / 0.0)"
         return repr(v)
     raise Unsupported(f"constant {v!r} is not a number")
 
@@ -337,7 +342,8 @@ def chlit(ch):
 
 # ----------------------------------------------------------------------------- listing
 def parse_python(src, filename="program.py"):
-    return ast.fix_missing_locations(Forms().visit(ast.parse(src, filename=filename)))
+    tree = py_rewrites.rewrite(ast.parse(src, filename=filename))
+    return ast.fix_missing_locations(Forms().visit(py_nested.Deques(tree).visit(tree)))
 
 
 def list_functions(tree):
@@ -409,6 +415,7 @@ def guess_param_types(fdef):
             grids.add(row_loops[base.id])
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == COLUMNS:
             grids |= {n.id for n in ast.walk(node.args[0]) if isinstance(n, ast.Name)}
+    grids |= set(tuple_widths(fdef))
     for name in types:
         if types[name] is None and name in grids:
             types[name] = "mat[int]"
@@ -422,7 +429,7 @@ def guess_param_types(fdef):
     return types
 
 
-def python_inputs(param_names, types):
+def python_inputs(param_names, types, widths=()):
     """Python params -> abstract inputs (list followed by n -> array with length)."""
     params = [(n, types[n], is_list(types[n])) for n in param_names]
     inputs, cparams = [], []
@@ -433,6 +440,10 @@ def python_inputs(param_names, types):
             idx = len(inputs)
             inputs.append(Input(n, "matrix", t[4:-1], ctype_of(t[4:-1])))
             cparams.append(CParam(n, "matrix", idx, ctype_of(t[4:-1])))
+            if n in widths:         # a list of pairs, such as the edges of a graph; it can be empty
+                inputs[-1].tuples = widths[n]
+                i += 1
+                continue
             sizes = []
             while i + 1 < len(params) and params[i + 1][1] == "int" and len(sizes) < 2 and \
                     params[i + 1][0].lower() in DIM_NAMES:
@@ -732,6 +743,16 @@ static _Bool py_isalpha(long long c) { return py_isupper(c) || py_islower(c); }
 static _Bool py_isalnum(long long c) { return py_isalpha(c) || py_isdigit(c); }
 static _Bool py_isspace(long long c) { return c == ' ' || (c >= 9 && c <= 13) || (c >= 28 && c <= 31); }
 static long long py_upper(long long c) { return py_islower(c) ? c - 32 : c; }
+static long long py_swapcase(long long c) { return py_isupper(c) ? c + 32 : py_islower(c) ? c - 32 : c; }
+/* Python compares lists and strs element by element: -1, 0 or 1 */
+static int py_seq_cmp(const long long *a, long long an, const long long *b, long long bn) {
+    for (long long i = 0; i < an && i < bn; i++) if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+    return an < bn ? -1 : an > bn ? 1 : 0;
+}
+static long long py_ord(const long long *s, long long n) {   /* ord() of a str: TypeError unless 1 character */
+    if (n != 1) { PY_RAISE(6); return 0; }
+    return s[0];
+}
 static long long py_lower(long long c) { return py_isupper(c) ? c + 32 : c; }
 
 static long long py_exit_code;    /* sys.exit(n): n (the exception code is 16, SystemExit) */
@@ -1006,6 +1027,9 @@ class ClassInfo:
                 self.methods[st.name] = st
             elif isinstance(st, ast.Pass) or (isinstance(st, ast.Expr) and isinstance(st.value, ast.Constant)):
                 continue
+            elif isinstance(st, (ast.Assign, ast.AnnAssign)) and all(
+                    isinstance(t, ast.Name) and t.id == "__slots__" for t in (st.targets if isinstance(st, ast.Assign) else [st.target])):
+                continue
             else:
                 self.error = (f"class '{node.name}' has class-level statements (only methods are supported)", st)
 
@@ -1065,6 +1089,11 @@ class ModuleTranslator:
         _CUR["prefix"] = prefix
         _CUR["classes"] = set(self.classes)
         tr = _InlineStrConsts(self.consts)
+        for f in funcs.values():
+            f.widths = tuple_widths(f)
+        py_nested.lift(funcs, Unsupported)
+        self.shared = {}      # variables that an inner function shares with the function around it -> type
+        self.settled = set()
         self.funcs = {n: ast.fix_missing_locations(tr.visit(f)) for n, f in funcs.items()}
         for ci in self.classes.values():
             ci.methods = {n: ast.fix_missing_locations(tr.visit(f)) for n, f in ci.methods.items()}
@@ -1127,17 +1156,26 @@ class ModuleTranslator:
                               f"default value are not supported (numbers, text, lists, dicts, and None followed by "
                               f"'if x is None: x = ...' are)", f)
         ptypes = guess_param_types(f)
+        for p, c in self.object_params(f).items():
+            ptypes[p] = f"obj[{c}]"
         if "." in name:
             c = name.split(".")[0]
             if not a.args:
                 raise Unsupported(f"method '{name}' has no 'self' parameter", f)
             ptypes[a.args[0].arg] = f"obj[{c}]"
         if overrides:
-            ptypes.update(overrides)
+            ptypes.update({k: v for k, v in overrides.items() if k != RETURN})
         ret = hint_type(f.returns)
+        if overrides and overrides.get(RETURN) == "char" and ret == "list[char]":
+            ret = "char"        # a str of one character, next to a C function that returns a char
         if name.endswith(".__init__"):
             ret = "none"
+        if getattr(f, "extra", None):       # arguments that an inner function gets from the function around it
+            for p in f.extra:
+                ptypes[p] = self.sigs[f.outer][0][p]
         self.sigs[name] = (ptypes, ret or "int")   # provisional for recursion
+        if getattr(f, "inner", None) and name not in self.settled:
+            self.settle(name, f, ptypes)
         ft = FuncTranslator(self, f, ptypes, name)
         ft.infer()
         if ret is None:
@@ -1149,6 +1187,73 @@ class ModuleTranslator:
         self.sigs[name] = (ptypes, ret)
         return self.sigs[name]
 
+    def object_params(self, f):
+        """Parameters without a hint whose attributes are used (n.prev, n.key): objects of the class that has
+        all of those attributes."""
+        out = {}
+        for a in f.args.args[1:] if self.classes else []:
+            if a.annotation is not None:
+                continue
+            used = {n.attr for n in ast.walk(f) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+                    and n.value.id == a.arg}
+            if not used:
+                continue
+            fits = [c for c, ci in self.classes.items() if used <= self.attr_names(ci)]
+            if len(fits) == 1:
+                out[a.arg] = fits[0]
+        return out
+
+    @staticmethod
+    def attr_names(ci):
+        init = ci.methods.get("__init__")
+        names = set(ci.methods)
+        if init is not None and init.args.args:
+            me = init.args.args[0].arg
+            names |= {n.attr for n in ast.walk(init) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store)
+                      and isinstance(n.value, ast.Name) and n.value.id == me}
+        return names
+
+    def none_field(self, cls, attr):
+        """The class of an attribute that __init__ sets to None: what else is stored in it."""
+        for fn in list(self.funcs.values()) + [m for ci in self.classes.values() for m in ci.methods.values()]:
+            made = {}
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name) \
+                        and n.value.func.id in self.classes:
+                    for t in n.targets:
+                        if isinstance(t, ast.Name):
+                            made[t.id] = n.value.func.id
+            for n in ast.walk(fn):
+                if isinstance(n, ast.Assign) and any(isinstance(t, ast.Attribute) and t.attr == attr
+                                                     for t in n.targets):
+                    v = n.value
+                    if isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and v.func.id in self.classes:
+                        return v.func.id
+                    if isinstance(v, ast.Name) and v.id in made:
+                        return made[v.id]
+        return cls      # a node of a linked structure: next, prev, left, right, parent
+
+    def settle(self, name, f, ptypes):
+        """Work out the types of the variables that the inner functions of f share with it."""
+        self.settled.add(name)
+        for _ in range(8):
+            before = dict(self.shared)
+            for g in f.inner:
+                self.sigs.pop(g, None)
+            FuncTranslator(self, f, ptypes, name).infer()
+            for g in f.inner:
+                self.signature(g)
+            if before == self.shared:
+                break
+        for x in f.shared:
+            t = self.shared.get(x)
+            if t in ("list[]", "set[]"):
+                self.shared[x] = t[:-1] + "int]"
+            elif t == "dict[]":
+                self.shared[x] = "dict[int,int]"
+        for g in f.inner:
+            self.sigs.pop(g, None)
+
     def require(self, name):
         if name not in self.done and name not in self.queue:
             self.queue.append(name)
@@ -1157,9 +1262,12 @@ class ModuleTranslator:
         ptypes, ret = self.sigs[name]
         f = self.fdef(name)
         parts = []
+        own = local_lists(f, ptypes)
         for a in f.args.args:
             t = ptypes[a.arg]
-            if is_list(t):
+            if is_list(t) and a.arg in own:     # the function works on its own copy (see emit)
+                parts.append(f"{ctype_of(elem(t))} *{cname(a.arg)}__arg, long long {cname(a.arg)}__arg__len")
+            elif is_list(t):
                 parts.append(f"{ctype_of(elem(t))} *{cname(a.arg)}, long long {cname(a.arg)}__len")
             elif is_mat(t):
                 parts.append(f"{ctype_of(t[4:-1])} *{cname(a.arg)}, long long *{cname(a.arg)}__w, "
@@ -1189,7 +1297,7 @@ class ModuleTranslator:
             params = params.split(",", 1)[1].strip() if "," in params else "void"
         else:
             params = "void"
-        return f"struct {self.prefix}{c} *{self.prefix}{c}__new({params})"
+        return f"long long {self.prefix}{c}__new({params})"
 
     def translate(self, target, overrides=None):
         if target not in self.funcs:
@@ -1213,9 +1321,10 @@ class ModuleTranslator:
                 out.append(f"static const {ctype_of(self.const_type(n))} {cname(n)} = {clit(v)};")
             out.append("")
         if self.used_classes:
-            out.append("/* classes become structs; objects are pointers (Python references) */")
-            for c in self.used_classes:
-                out.append(f"struct {self.prefix}{c};")
+            out.append("/* classes become structs. An object is its number in the pool of its class; 0 is None */")
+            out.append("#ifndef PY_POOL\n#define PY_POOL 12   /* most objects of one class */\n#endif")
+            out.append("static long long py_nn(long long h) {   /* None.attribute: AttributeError */\n"
+                       "    if (h == 0) PY_RAISE(17);\n    return h;\n}")
             for c in self.used_classes:
                 ci = self.classes[c]
                 out.append(f"struct {self.prefix}{c} {{")
@@ -1224,6 +1333,14 @@ class ModuleTranslator:
                 if not ci.fields:
                     out.append("    char py_empty;")
                 out.append("};")
+                out.append(f"static struct {self.prefix}{c} {self.prefix}{c}__pool[PY_POOL + 1];")
+                out.append(f"static long long {self.prefix}{c}__count;")
+            out.append("")
+        live = sorted(x for n in self.done for x in getattr(self.fdef(n), "shared", ()) if x in self.shared)
+        if live:
+            out.append("/* variables that a function shares with the functions defined inside it */")
+            for x in dict.fromkeys(live):
+                out += ["static " + d for d in field_decls(cname(x), self.shared[x])]
             out.append("")
         out.append("/* prototypes */")
         for c in self.used_classes:
@@ -1234,7 +1351,10 @@ class ModuleTranslator:
         for c in self.used_classes:
             out.append(self.ctor_code(c))
         for n in self.done:
-            out.append(self.done[n])
+            # local lists start as zeros: after an IndexError the model reads xs[0] of an empty list, and an
+            # arbitrary value there could overflow and hide the exception
+            out.append(re.sub(r"^(\s+(?:long long|double|_Bool) \w+\[PY_(?:MAXLIST|ROW|ROW \* PY_ROW)\]);",
+                              r"\1 = {0};", self.done[n], flags=re.M))
         out.append("/* the exception (if any) the last call raised; read by the harness */")
         out.append(f"int {self.prefix}py_exc_get(void) {{ return py_exc; }}")
         out.append(f"int {self.prefix}py_exit_get(void) {{ return (int)py_exit_code; }}")
@@ -1243,14 +1363,16 @@ class ModuleTranslator:
     def ctor_code(self, c):
         ci = self.classes[c]
         st = f"struct {self.prefix}{c}"
-        lines = [self.ctor_prototype(c) + " {", f"    {st} *self = ({st} *)malloc(sizeof({st}));"]
+        pool = f"{self.prefix}{c}__pool"
+        lines = [self.ctor_prototype(c) + " {",
+                 f'    __CPROVER_assert({self.prefix}{c}__count < PY_POOL, "model capacity: more than PY_POOL objects");',
+                 f"    __CPROVER_assume({self.prefix}{c}__count < PY_POOL);",
+                 f"    long long self = ++{self.prefix}{c}__count;"]
         for a, t in ci.fields.items():
             if is_list(t) or is_dict(t):
-                lines.append(f"    self->{cname(a)}__len = 0;")
-            elif is_obj(t):
-                lines.append(f"    self->{cname(a)} = 0;")
-            else:
-                lines.append(f"    self->{cname(a)} = 0;")
+                lines.append(f"    {pool}[self].{cname(a)}__len = 0;")
+            elif not is_mat(t):
+                lines.append(f"    {pool}[self].{cname(a)} = 0;")
         if "__init__" in ci.methods:
             f = ci.methods["__init__"]
             args = ["self"] + []
@@ -1266,6 +1388,34 @@ class ModuleTranslator:
             lines.append(f"    {self.symbol(c + '.__init__')}({', '.join(args)});")
         lines += ["    return self;", "}", ""]
         return "\n".join(lines)
+
+
+GROW = ("append", "extend", "pop", "clear", "insert", "remove")
+
+
+def local_lists(fdef, ptypes):
+    """List parameters the function works on as its own copy: {name: True if the caller's list changes
+    length (append, remove, ...), False if the name only gets a new list (xs = sorted(xs))}."""
+    out = {}
+    for n in ast.walk(fdef):
+        tgt = None
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in GROW and \
+                isinstance(n.func.value, ast.Name):
+            tgt, grows = n.func.value.id, True
+        elif isinstance(n, ast.Delete):
+            for t in n.targets:
+                if isinstance(t, ast.Subscript) and isinstance(t.value, ast.Name):
+                    out[t.value.id] = True if t.value.id in ptypes else out.get(t.value.id)
+        elif isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Name):
+            tgt, grows = n.target.id, False     # xs += ys makes a new list for a tuple; for a list it extends it
+        elif isinstance(n, (ast.Assign, ast.AnnAssign)):
+            for t in (n.targets if isinstance(n, ast.Assign) else [n.target]):
+                if isinstance(t, ast.Name) and t.id in ptypes:
+                    out.setdefault(t.id, False)
+        if tgt is not None and tgt in ptypes:
+            out[tgt] = out.get(tgt, False) or grows
+    return {k: v for k, v in out.items() if k in ptypes and v is not None and is_list(ptypes[k])
+            and not is_str(ptypes[k])}
 
 
 def field_decls(n, t):
@@ -1300,6 +1450,8 @@ class FuncTranslator(MatrixMixin):
         self.is_init = self.qname.endswith(".__init__")
         self.params = [a.arg for a in fdef.args.args]
         self.env = {p: ptypes[p] for p in self.params}
+        self.shared = getattr(fdef, "shared", set())
+        self.env.update({x: mt.shared[x] for x in self.shared if x in mt.shared})
         for p, ann in getattr(fdef, "default_types", {}).items():
             if hint_type(ann):
                 self.env[p] = hint_type(ann)
@@ -1311,7 +1463,7 @@ class FuncTranslator(MatrixMixin):
         self.ret = None
         self.try_stack = []    # labels of the enclosing except blocks
         self.caught = []       # variables holding the exception being handled (for a bare `raise`)
-        self.raise_re = re.compile(r"PY_RAISE|py_exc|\bpy_(floordiv|mod|truediv|ffloordiv|idx|list_f?min|list_f?max|"
+        self.raise_re = re.compile(r"PY_RAISE|py_exc|\bpy_(nn|floordiv|mod|truediv|ffloordiv|idx|list_f?min|list_f?max|"
                                    r"isqrt|index|cell|dget|fdget|dpop|fdpop|pop_at|fpop_at|msqrt|mlog|mlog10|mlog2|atoi)\(|"
                                    + re.escape(mt.prefix))
         for node in ast.walk(fdef):
@@ -1336,15 +1488,19 @@ class FuncTranslator(MatrixMixin):
                 self.env[n] = "dict[int,int]"
         if any(is_mat(t) for t in self.env.values()):
             self.find_row_names()
+            for x in self.row_names & self.shared:
+                raise Unsupported(f"the row '{x[len(py_nested.SHARED):]}' of a matrix is used by an inner function", self.f)
 
     def _set(self, name, t, node):
         if t is None:
             return
-        if t == "none":
+        if t == "none" and not (self.env.get(name) in (None, "none") or is_obj(self.env.get(name))):
             raise Unsupported(f"'{name}' is assigned None", node)
         if name in self.params and (is_list(t) != is_list(self.env[name]) or is_dict(t) != is_dict(self.env[name])):
             raise Unsupported(f"parameter '{name}' is reassigned with a different kind of value", node)
         self.env[name] = join(self.env.get(name), t, node)
+        if name in self.shared:
+            self.mt.shared[name] = join(self.mt.shared.get(name), self.env[name], node)
 
     def _field_store(self, tgt, t, node):
         bt = self.typ(tgt.value)
@@ -1356,7 +1512,8 @@ class FuncTranslator(MatrixMixin):
         if tgt.attr in ci.methods:
             raise Unsupported(f"assignment over method '{tgt.attr}'", node)
         if t == "none":
-            raise Unsupported(f"attribute '{tgt.attr}' is assigned None", node)
+            t = ci.fields.get(tgt.attr) if is_obj(ci.fields.get(tgt.attr)) else \
+                f"obj[{self.mt.none_field(obj_class(bt), tgt.attr)}]"
         own = self.is_init and isinstance(tgt.value, ast.Name) and tgt.value.id == self.params[0] and \
             obj_class(bt) == self.cls_name
         if tgt.attr not in ci.fields and not own:
@@ -1381,7 +1538,7 @@ class FuncTranslator(MatrixMixin):
                 if kt is not None and t is not None:
                     if kt not in ("int", "bool", "char"):
                         raise Unsupported(f"dict keys must be int or single characters (got {_tn(kt)})", node)
-                    if t not in ("int", "float", "bool", "char"):
+                    if t not in ("int", "float", "bool", "char") and not is_obj(t):
                         raise Unsupported(f"dict values must be numbers or single characters (got {_tn(t)})", node)
                     self._container_store(tgt.value, f"dict[{kt},{t}]", node)
         elif isinstance(tgt, ast.Tuple):
@@ -1507,10 +1664,30 @@ class FuncTranslator(MatrixMixin):
                 return out
             if fn == "reversed" and isinstance(target, ast.Name) and it.args:
                 return [(target.id, seq_elem(self.typ(it.args[0])))]
+            if fn == "enumerate" and it.args and isinstance(target, ast.Tuple) and len(target.elts) == 2 and \
+                    self._pair_target(target.elts[1], self.typ(it.args[0])):
+                et = (self.typ(it.args[0]) or "mat[]")[4:-1] or None
+                return [(target.elts[0].id, "int")] + [(x.id, et) for x in target.elts[1].elts]
         if isinstance(target, ast.Name):
             return [(target.id, seq_elem(self.typ(it)))]
+        if self._pair_target(target, self.typ(it)):         # for u, v in edges
+            et = (self.typ(it) or "mat[]")[4:-1] or None
+            return [(x.id, et) for x in target.elts]
         raise Unsupported("this kind of for-loop target is not supported (lists of tuples are not supported; "
                           "use enumerate, zip or dict.items())", target)
+
+    @staticmethod
+    def _pair_target(target, t):
+        """Is it (u, v), taking the rows of a list of lists / pairs apart?"""
+        return isinstance(target, (ast.Tuple, ast.List)) and (t is None or is_mat(t)) and \
+            all(isinstance(x, ast.Name) for x in target.elts)
+
+    def _open_pairs(self, target, row, m, et, p, bind):
+        """Lines that take row number `row` of m apart into the names of target."""
+        n = len(target.elts)
+        return [p + f"if ({m}__w[{row}] != {n}) PY_RAISE(4);   /* ValueError: the row does not have {n} values */",
+                self.exc_check(p)] + \
+            [p + bind(x, f"{m}[{row} * PY_ROW + {j}]", et) for j, x in enumerate(target.elts)]
 
     def infer_return(self):
         ts = []
@@ -1728,7 +1905,7 @@ class FuncTranslator(MatrixMixin):
             kt = "int"
         if kt not in ("int", "char"):
             raise Unsupported(f"dict keys must be int or single characters (got {_tn(kt)})", node)
-        if vt not in ("int", "float", "bool", "char"):
+        if vt not in ("int", "float", "bool", "char") and not is_obj(vt):
             raise Unsupported(f"dict values must be numbers or single characters (got {_tn(vt)})", node)
         return f"dict[{kt},{vt}]"
 
@@ -1756,6 +1933,8 @@ class FuncTranslator(MatrixMixin):
                 if m not in ci.methods:
                     raise Unsupported(f"{c} objects have no method '{m}'", e)
                 return self.mt.signature(f"{c}.{m}")[1]
+            if is_mat(recv) and m == "copy" and not e.args:
+                return recv
             if is_dict(recv):
                 k, v = dict_kv(recv)
                 if m in ("get", "pop"):
@@ -1779,9 +1958,11 @@ class FuncTranslator(MatrixMixin):
             if recv == "char":
                 if m in CHAR_PRED:
                     return "bool"
-                if m in ("upper", "lower"):
+                if m in ("upper", "lower", "swapcase"):
                     return "char"
-            elif is_set(recv):
+            elif is_set(recv) or (is_list(recv) and m == "isdisjoint"):
+                if m == "isdisjoint":
+                    return "bool"
                 if m in ("union", "intersection", "difference", "symmetric_difference", "copy"):
                     return recv
                 if m in ("issubset", "issuperset", "isdisjoint"):
@@ -1797,7 +1978,8 @@ class FuncTranslator(MatrixMixin):
                 if is_str(recv):
                     if m in CHAR_PRED:
                         return "bool"
-                    if m in ("upper", "lower"):
+                    if m in ("upper", "lower", "swapcase", "strip", "lstrip", "rstrip", "removeprefix",
+                             "removesuffix"):
                         return recv
                     if m in ("startswith", "endswith"):
                         return "bool"
@@ -1896,6 +2078,8 @@ class FuncTranslator(MatrixMixin):
             return "float"
         if name in MATH_INT1 or name in ("isqrt", "gcd"):
             return "int"
+        if name in ("isnan", "isinf", "isfinite"):
+            return "bool"
         raise Unsupported(f"math.{name} is not supported", e)
 
     # ================================================================ helpers
@@ -1954,8 +2138,7 @@ class FuncTranslator(MatrixMixin):
         if self.is_row(e):
             return self.row_pointer(e)
         if isinstance(e, ast.Attribute) and is_obj(self.typ(e.value)):
-            base, _ = self.expr(e.value)
-            return f"{base}->{cname(e.attr)}"
+            return self.field(e)
         return None
 
     def list_name(self, e, what="this operation"):
@@ -1972,13 +2155,21 @@ class FuncTranslator(MatrixMixin):
             return self.materialize(e)
         raise Unsupported(f"{what} needs a list, tuple, str or set", e)
 
+    def field(self, e):
+        """C lvalue of obj.attr: a field of the struct in the pool (None gives AttributeError)."""
+        c = obj_class(self.typ(e.value))
+        base, _ = self.expr(e.value)
+        me = isinstance(e.value, ast.Name) and self.cls_name and e.value.id == self.params[0]
+        if not me:
+            base = f"py_nn({base})"
+        return f"{self.mt.prefix}{c}__pool[{base}].{cname(e.attr)}"
+
     def dict_name(self, e):
         """C prefix of the arrays of a dict variable or attribute: X__k, X__v, X__len."""
         if isinstance(e, ast.Name):
             return cname(e.id)
         if isinstance(e, ast.Attribute) and is_obj(self.typ(e.value)):
-            base, _ = self.expr(e.value)
-            return f"{base}->{cname(e.attr)}"
+            return self.field(e)
         raise Unsupported(f"dict expression '{ast.unparse(e)}' must be stored in a variable first", e)
 
     # ================================================================ expressions
@@ -1989,6 +2180,8 @@ class FuncTranslator(MatrixMixin):
                               f"assigned?)", e)
         if is_list(t) or t.startswith("gen[") or is_dict(t) or is_mat(t):
             raise Unsupported(f"{_tn(t)} value '{ast.unparse(e)}' used where a single value is needed", e)
+        if t == "none" and isinstance(e, ast.Constant):
+            return "0", t           # None where an object goes
         if t == "none":
             raise Unsupported(f"'{ast.unparse(e)}' is None (or returns nothing) but its value is used", e)
         if isinstance(e, ast.Constant):
@@ -1999,9 +2192,8 @@ class FuncTranslator(MatrixMixin):
             return cname(e.id), t
         if isinstance(e, ast.Attribute):
             if isinstance(e.value, ast.Name) and e.value.id in self.mt.math_modules:
-                return repr(MATH_CONST[e.attr]), t
-            base, _ = self.expr(e.value)
-            return f"{base}->{cname(e.attr)}", t
+                return clit(MATH_CONST[e.attr]), t
+            return self.field(e), t
         if isinstance(e, ast.BinOp):
             return self.binop(e.left, e.op, e.right, e), t
         if isinstance(e, ast.UnaryOp):
@@ -2010,6 +2202,19 @@ class FuncTranslator(MatrixMixin):
             c, _ = self.expr(e.operand)
             op = {ast.USub: "-", ast.UAdd: "+", ast.Invert: "~"}[type(e.op)]
             return f"({op}{c})", t
+        if isinstance(e, ast.BoolOp) and t in ("int", "float"):
+            # x or y / x and y on numbers: the first value that decides it (Python returns that operand)
+            k = self.new_tmp()
+            out = f"py_bo{k}"
+            (c0, t0), pre0 = self.capture(lambda: self.expr(e.values[0]))
+            self.pre += pre0 + [f"{ctype_of(t)} {out} = {self.conv(c0, t0, t)};"]
+            for v in e.values[1:]:
+                (c, tv), pre = self.capture(lambda v=v: self.expr(v))
+                if pre:
+                    raise Unsupported("'and'/'or' with a complex right side", e)
+                test = f"{out} == 0" if isinstance(e.op, ast.Or) else f"{out} != 0"
+                self.pre.append(f"if ({test}) {out} = {self.conv(c, tv, t)};")
+            return out, t
         if isinstance(e, ast.BoolOp):
             if t != "bool":
                 raise Unsupported("'and'/'or' on non-bool values (Python returns one of the operands) is only "
@@ -2109,6 +2314,17 @@ class FuncTranslator(MatrixMixin):
                 else:
                     raise Unsupported("'in' with a substring / these operand types is not supported", e)
             elif isinstance(op, (ast.Is, ast.IsNot)):
+                if (lt == "none" and is_obj(rt)) or (rt == "none" and is_obj(lt)) or lt == rt == "none":
+                    a, _ = self.expr(left)
+                    b, _ = self.expr(right)
+                    parts.append(f"({a} {'==' if isinstance(op, ast.Is) else '!='} {b})")
+                    left = right
+                    continue
+                if (lt == "none") != (rt == "none") and {lt, rt} - {"none"} <= {"int", "float", "bool"}:
+                    # a number is never None (the checker gives numbers, never None)
+                    parts.append("0" if isinstance(op, ast.Is) else "1")
+                    left = right
+                    continue
                 if lt == "none" or rt == "none":
                     raise Unsupported("comparison with None ('is None') is not supported", e)
                 if not (is_obj(lt) and is_obj(rt)):
@@ -2117,6 +2333,13 @@ class FuncTranslator(MatrixMixin):
                 b, _ = self.expr(right)
                 parts.append(f"({a} {'==' if isinstance(op, ast.Is) else '!='} {b})")
             elif type(op) in CMPOPS:
+                if ((lt == "none" and is_obj(rt)) or (rt == "none" and is_obj(lt))) and \
+                        isinstance(op, (ast.Eq, ast.NotEq)):
+                    a, _ = self.expr(left)
+                    b, _ = self.expr(right)
+                    parts.append(f"({a} {CMPOPS[type(op)]} {b})")
+                    left = right
+                    continue
                 if lt == "none" or rt == "none":
                     raise Unsupported("comparison with None is not supported", e)
                 if is_set(lt) and is_set(rt):
@@ -2133,8 +2356,26 @@ class FuncTranslator(MatrixMixin):
                 elif is_dict(lt) or is_dict(rt):
                     raise Unsupported("comparing dicts is not supported", e)
                 elif is_list(lt) or is_list(rt):
-                    if not (is_list(lt) and is_list(rt)) or not isinstance(op, (ast.Eq, ast.NotEq)):
+                    if is_list(lt) != is_list(rt) and "char" in (lt, rt) and (is_str(lt) or is_str(rt)):
+                        # a str compared with a 1-character str
+                        one = left if lt == "char" else right
+                        k = self.new_tmp()
+                        c, _ = self.expr(one)
+                        self.pre += [f"long long py_one{k}[1] = {{ {c} }}; long long py_one{k}__len = 1;"]
+                        a = self.list_name(left) if lt != "char" else f"py_one{k}"
+                        b = self.list_name(right) if rt != "char" else f"py_one{k}"
+                        parts.append(f"(py_seq_cmp({a}, {a}__len, {b}, {b}__len) {CMPOPS[type(op)]} 0)")
+                        left = right
+                        continue
+                    if not (is_list(lt) and is_list(rt)):
                         raise Unsupported("only == and != are supported between lists/tuples/strs", e)
+                    if not isinstance(op, (ast.Eq, ast.NotEq)):
+                        if is_set(lt) or is_set(rt) or "float" in (elem(lt), elem(rt)):
+                            raise Unsupported("ordering comparisons of sets / lists of floats are not supported", e)
+                        a, b = self.list_name(left), self.list_name(right)
+                        parts.append(f"(py_seq_cmp({a}, {a}__len, {b}, {b}__len) {CMPOPS[type(op)]} 0)")
+                        left = right
+                        continue
                     if is_set(lt) != is_set(rt):
                         parts.append("0" if isinstance(op, ast.Eq) else "1")   # a set never equals a list
                     else:
@@ -2176,7 +2417,9 @@ class FuncTranslator(MatrixMixin):
             return f"({self.list_name(e)}__len != 0)"
         if is_mat(t):
             return f"({self.mat_name(e)}__len != 0)"
-        if t == "char" or (t is not None and is_obj(t)):
+        if t is not None and is_obj(t):
+            return f"({self.expr(e)[0]} != 0)"
+        if t == "char":
             return "1"
         c, t = self.expr(e)
         return c if t == "bool" else f"(({c}) != 0)"
@@ -2268,8 +2511,15 @@ class FuncTranslator(MatrixMixin):
                     return f"py_{ff}dpop({d}__k, {d}__v, &{d}__len, {key}, 0, 0)"
             if recv_t == "char":
                 c, _ = self.expr(f.value)
-                if m in CHAR_PRED or m in ("upper", "lower"):
+                if m in CHAR_PRED or m in ("upper", "lower", "swapcase"):
                     return f"py_{m}({c})"
+            elif m == "isdisjoint" and (is_set(recv_t) or is_list(recv_t)) and len(e.args) == 1:
+                a, b = self.list_name(f.value), self.list_name(e.args[0])
+                k = self.new_tmp()
+                self.pre += [f"_Bool py_p{k} = 1;",
+                             f"for (long long py_k{k} = 0; py_k{k} < {a}__len; py_k{k}++) "
+                             f"if (py_contains({b}, {b}__len, {a}[py_k{k}])) py_p{k} = 0;"]
+                return f"py_p{k}"
             elif is_set(recv_t) and m in ("issubset", "issuperset"):
                 a, b = self.list_name(f.value), self.list_name(e.args[0])
                 if m == "issuperset":
@@ -2280,7 +2530,8 @@ class FuncTranslator(MatrixMixin):
                     arr = self.storage(f.value)
                     if arr is None:
                         raise Unsupported("pop() on something that is not a list variable", e)
-                    if isinstance(f.value, ast.Name) and f.value.id in self.params:
+                    if isinstance(f.value, ast.Name) and f.value.id in self.params and \
+                            f.value.id not in local_lists(self.f, self.mt.sigs[self.qname][0]):
                         raise Unsupported("pop() on a list parameter is not supported", e)
                     i = self.expr(e.args[0])[0] if e.args else "-1"
                     fn = "py_fpop_at" if elem(recv_t) == "float" else "py_pop_at"
@@ -2401,6 +2652,9 @@ class FuncTranslator(MatrixMixin):
             return f"((double)({a}))"
         if n == "bool":
             return self.cond(e.args[0])
+        if n == "ord" and is_str(self.typ(e.args[0])):
+            s = self.list_name(e.args[0], "ord()")
+            return f"py_ord({s}, {s}__len)"
         if n == "ord":
             a, ta = self.expr(e.args[0])
             if ta != "char":
@@ -2805,7 +3059,7 @@ class FuncTranslator(MatrixMixin):
                 args.append(f"{d}__k, {d}__v, &{d}__len")     # the length too: the function may add entries
             elif is_obj(pt):
                 at = self.typ(a)
-                if at != pt:
+                if at != pt and at != "none":
                     raise Unsupported(f"argument '{ast.unparse(a)}' should be a {_tn(pt)}", e)
                 args.append(self.expr(a)[0])
             else:
@@ -2827,6 +3081,9 @@ class FuncTranslator(MatrixMixin):
         if name == "isqrt":
             a, _ = self.expr(e.args[0])
             return f"py_isqrt({a})"
+        if name in ("isnan", "isinf", "isfinite") and len(args) == 1:
+            return {"isnan": f"({args[0]} != {args[0]})", "isinf": f"(py_fabs({args[0]}) == 1.0 / 0.0)",
+                    "isfinite": f"(py_fabs({args[0]}) < 1.0 / 0.0)"}[name]
         if name == "gcd" and len(e.args) == 2:
             a, _ = self.expr(e.args[0])
             b, _ = self.expr(e.args[1])
@@ -2875,8 +3132,21 @@ class FuncTranslator(MatrixMixin):
                 if len(args) == 3:
                     try:
                         step = const_eval(args[2], self.mt.consts)
-                    except Unsupported:
-                        raise Unsupported("range() step must be a constant", it)
+                    except Unsupported:     # a step that is only known when the program runs
+                        (sc, st_), more = self.capture(lambda: self.expr(args[2]))
+                        if st_ not in ("int", "bool"):
+                            raise Unsupported("range() step must be an integer", it)
+                        lines = _indent(pre + more, depth) + [
+                            p + "{",
+                            p + f"    long long py_start{k} = {start};",
+                            p + f"    long long py_stop{k} = {stop};",
+                            p + f"    long long py_step{k} = {sc};",
+                            p + f"    if (py_step{k} == 0) PY_RAISE(4);   /* ValueError: range() arg 3 must not be zero */",
+                            self.exc_check(p + "    "),
+                            p + f"    for (long long py_k{k} = py_start{k}; py_step{k} > 0 ? py_k{k} < py_stop{k} : "
+                                f"py_k{k} > py_stop{k}; py_k{k} += py_step{k}) {{",
+                            p + "        " + bind(target, f"py_k{k}", "int")]
+                        return lines, 2, depth + 2
                     if not isinstance(step, int) or step == 0:
                         raise Unsupported("range() step must be a non-zero integer", it)
             else:
@@ -2896,6 +3166,11 @@ class FuncTranslator(MatrixMixin):
                 start, _ = self.expr(it.args[1])
             i_t, v_t = target.elts
             et = self._iter_types(target, it)[-1][1]
+            if isinstance(v_t, (ast.Tuple, ast.List)):
+                lines = _indent(pre, depth) + [
+                    p + f"for (long long py_k{k} = 0; py_k{k} < {arr}__len; py_k{k}++) {{",
+                    p + "    " + bind(i_t, f"py_k{k} + {start}", "int")]
+                return lines + self._open_pairs(v_t, f"py_k{k}", arr, et, p + "    ", bind), 1, depth + 1
             lines = _indent(pre, depth) + [
                 p + f"for (long long py_k{k} = 0; py_k{k} < {arr}__len; py_k{k}++) {{",
                 p + "    " + bind(i_t, f"py_k{k} + {start}", "int"),
@@ -2917,9 +3192,11 @@ class FuncTranslator(MatrixMixin):
             return lines, 1, depth + 1
         arr, pre = self.capture(lambda: self.list_name(it, "a for loop"))
         et = self._iter_types(target, it)[0][1]
-        lines = _indent(pre, depth) + [
-            p + f"for (long long py_k{k} = 0; py_k{k} < {arr}__len; py_k{k}++) {{",
-            p + "    " + bind(target, f"{arr}[py_k{k}]", et)]
+        head = p + f"for (long long py_k{k} = 0; py_k{k} < {arr}__len; py_k{k}++) {{"
+        if isinstance(target, (ast.Tuple, ast.List)):
+            return _indent(pre, depth) + [head] + self._open_pairs(target, f"py_k{k}", arr, et, p + "    ", bind), 1, \
+                depth + 1
+        lines = _indent(pre, depth) + [head, p + "    " + bind(target, f"{arr}[py_k{k}]", et)]
         return lines, 1, depth + 1
 
     def comp_loop(self, node, on_elt):
@@ -2973,7 +3250,18 @@ class FuncTranslator(MatrixMixin):
         ptypes, ret = self.mt.sigs[self.qname]
         self.ret = ret
         lines = [self.mt.prototype(self.qname) + " {"]
-        locals_ = [n for n in self.env if n not in self.params and self.env[n] is not None]
+        own = local_lists(self.f, ptypes)
+        if any(own.values()) and ret == "none":
+            raise Unsupported(f"'{self.f.name}' changes the length of a list it was given and returns nothing", self.f,
+                              "Return the list as well: the checker compares what the functions return.")
+        for n in own:
+            c, et = cname(n), ctype_of(elem(ptypes[n]))
+            lines += [f"    {et} {c}[PY_MAXLIST];   /* {n}: a copy, as the function changes it */",
+                      f"    long long {c}__len = {c}__arg__len;",
+                      f'    __CPROVER_assert({c}__len <= PY_MAXLIST, "python list grew past PY_MAXLIST");',
+                      f"    for (long long py_i = 0; py_i < {c}__len; py_i++) {c}[py_i] = {c}__arg[py_i];"]
+        locals_ = [n for n in self.env if n not in self.params and self.env[n] is not None
+                   and n not in self.shared]
         if is_list(ret):
             lines.append(f"    {ctype_of(elem(ret))} __retv[PY_MAXLIST];")
             lines.append("    long long __retv__len = 0;")
@@ -3047,6 +3335,8 @@ class FuncTranslator(MatrixMixin):
             return [p + "continue;"]
         if isinstance(st, ast.Return):
             if st.value is None or (isinstance(st.value, ast.Constant) and st.value.value is None):
+                if is_obj(self.ret):
+                    return [p + "return 0;" + cmt]
                 if self.ret != "none":
                     return [p + "PY_RAISE(9);   /* returns None */", p + self.ret_default() + cmt]
                 return [p + "return;"]
@@ -3296,7 +3586,8 @@ class FuncTranslator(MatrixMixin):
         arr = self.storage(tg.value)
         if arr is None or is_set(bt) or is_str(bt):
             raise Unsupported("'del' on this value is not supported", st)
-        if isinstance(tg.value, ast.Name) and tg.value.id in self.params:
+        if isinstance(tg.value, ast.Name) and tg.value.id in self.params and \
+                tg.value.id not in local_lists(self.f, self.mt.sigs[self.qname][0]):
             raise Unsupported("'del' on a list parameter is not supported", st)
         i, _ = self.expr(tg.slice)
         fn = "py_fdel_at" if elem(bt) == "float" else "py_del_at"
@@ -3323,6 +3614,8 @@ class FuncTranslator(MatrixMixin):
                 return [p + f"{d}__len = 0;" + cmt]
             if m == "pop":
                 return [p + self.call(v, dict_kv(rt)[1]) + ";" + cmt]
+            if m in ("move_to_end", "popitem"):
+                return [p + x for x in self.ordered(d, dict_kv(rt)[1], v, st)]
             raise Unsupported(f"dict method '{m}' is not supported", st)
         if is_mat(rt):
             return [p + x for x in self.mat_method(v, st)]
@@ -3343,7 +3636,8 @@ class FuncTranslator(MatrixMixin):
         if arr is None:
             raise Unsupported(f"method call '{ast.unparse(v)}' as a statement", st)
         et = elem(rt)
-        is_param = isinstance(recv, ast.Name) and recv.id in self.params
+        is_param = isinstance(recv, ast.Name) and recv.id in self.params and \
+            recv.id not in local_lists(self.f, self.mt.sigs[self.qname][0])
         fl = "f" if et == "float" else ""
         grow = p + f"__CPROVER_assert({arr}__len < PY_MAXLIST, \"python list grew past PY_MAXLIST\");"
         if is_param and m in ("append", "extend", "pop", "clear", "insert", "add", "discard", "remove", "update"):
@@ -3414,6 +3708,34 @@ class FuncTranslator(MatrixMixin):
                     p + f"  {arr}[py_i{k}] = {self.conv(x, tx, et)}; {arr}__len++; }}" + cmt]
         raise Unsupported(f"method '{m}' is not supported", st)
 
+    def ordered(self, d, vt, call, st):
+        """OrderedDict.move_to_end(key, last) and popitem(last) (dict.popitem() takes the last entry too)."""
+        m = call.func.attr
+        last = call.args[1 if m == "move_to_end" else 0] if len(call.args) > (1 if m == "move_to_end" else 0) \
+            else next((kw.value for kw in call.keywords if kw.arg == "last"), ast.Constant(True))
+        if not (isinstance(last, ast.Constant) and isinstance(last.value, bool)):
+            raise Unsupported(f"{m}(): 'last' must be True or False", st)
+        vc = store_ctype(vt)
+        dl = "py_fdel_at" if vt == "float" else "py_del_at"
+        k = self.new_tmp()
+        if m == "popitem":
+            if last.value:
+                return [f"if ({d}__len == 0) PY_RAISE(3); else {d}__len--;   /* popitem(): KeyError if empty */"]
+            return [f"if ({d}__len == 0) PY_RAISE(3);",
+                    f"else {{ py_del_at({d}__k, &{d}__len, 0); {d}__len++; {dl}({d}__v, &{d}__len, 0); }}"]
+        key, _ = self.expr(call.args[0])
+        out = [f"{{ long long py_i{k} = py_find({d}__k, {d}__len, {key});",
+               f"  if (py_i{k} < 0) PY_RAISE(3);   /* KeyError */",
+               f"  else {{ long long py_kk{k} = {d}__k[py_i{k}]; {vc} py_vv{k} = {d}__v[py_i{k}];",
+               f"    py_del_at({d}__k, &{d}__len, py_i{k}); {d}__len++; {dl}({d}__v, &{d}__len, py_i{k});"]
+        if last.value:
+            out.append(f"    {d}__k[{d}__len] = py_kk{k}; {d}__v[{d}__len] = py_vv{k}; {d}__len++; }} }}")
+        else:
+            out += [f"    for (long long py_j{k} = {d}__len; py_j{k} > 0; py_j{k}--) {{ {d}__k[py_j{k}] = {d}__k[py_j{k} - 1]; "
+                    f"{d}__v[py_j{k}] = {d}__v[py_j{k} - 1]; }}",
+                    f"    {d}__k[0] = py_kk{k}; {d}__v[0] = py_vv{k}; {d}__len++; }} }}"]
+        return out
+
     def _reverse_kw(self, call):
         for kw in call.keywords:
             if kw.arg == "reverse":
@@ -3455,8 +3777,7 @@ class FuncTranslator(MatrixMixin):
             return [first, p + f"  {lhs} = py_v{k}; }}" + cmt]
         if isinstance(tgt, ast.Attribute):
             tt = self.typ(tgt)
-            base, _ = self.expr(tgt.value)
-            lhs = f"{base}->{cname(tgt.attr)}"
+            lhs = self.field(tgt)
             if is_list(tt):
                 return [p + f"/* {ast.unparse(st).splitlines()[0]} */"] + \
                     [p + x for x in self.list_assign(lhs, elem(tt), value, 0, st)]
@@ -3478,7 +3799,7 @@ class FuncTranslator(MatrixMixin):
             row = self.row_pointer(value)
             return [p + f"{name} = {row}; {name}__len = {row}__len;" + cmt]
         if is_list(tt) or is_dict(tt):
-            if tgt.id in self.params:
+            if tgt.id in self.params and tgt.id not in local_lists(self.f, self.mt.sigs[self.qname][0]):
                 raise Unsupported("re-binding a list/str/dict parameter is not supported", st)
             body = self.list_assign(name, elem(tt), value, 0, st) if is_list(tt) else \
                 self.dict_assign(name, tt, value, st)
@@ -3550,6 +3871,39 @@ class FuncTranslator(MatrixMixin):
             out.append("    " * ind + f"{'py_fdedup' if et == 'float' else 'py_dedup'}({name}, &{name}__len);"
                                        f"   /* a set keeps one copy of each value */")
         return out
+
+    def _trim(self, name, m, s, args, p, k, st):
+        """s.strip(chars), lstrip, rstrip, removeprefix(x), removesuffix(x) into name."""
+        src = self.list_name(s, m)
+        lo, hi = f"py_lo{k}", f"py_hi{k}"
+        out = [p + f"long long {lo} = 0, {hi} = {src}__len;"]
+        if m in ("strip", "lstrip", "rstrip"):
+            if args and not (isinstance(args[0], ast.Constant) and (args[0].value is None or
+                                                                   isinstance(args[0].value, str))):
+                raise Unsupported(f"{m}() needs a constant string of characters", st)
+            chars = args[0].value if args and args[0].value is not None else " \t\n\r\x0b\x0c"
+            if m != "rstrip":
+                out.append(p + f"while ({lo} < {hi} && {self._in_literal(f'{src}[{lo}]', chars, False)}) {lo}++;")
+            if m != "lstrip":
+                out.append(p + f"while ({hi} > {lo} && {self._in_literal(f'{src}[{hi} - 1]', chars, False)}) {hi}--;")
+        else:
+            if len(args) != 1:
+                raise Unsupported(f"{m}() needs one argument", st)
+            x = self.list_name(args[0], m)
+            if m == "removeprefix":
+                out += [p + f"if ({x}__len <= {src}__len) {{ _Bool py_ok{k} = 1;",
+                        p + f"    for (long long py_j{k} = 0; py_j{k} < {x}__len; py_j{k}++) if ({src}[py_j{k}] != {x}[py_j{k}]) py_ok{k} = 0;",
+                        p + f"    if (py_ok{k}) {lo} = {x}__len; }}"]
+            else:
+                out += [p + f"if ({x}__len <= {src}__len) {{ _Bool py_ok{k} = 1;",
+                        p + f"    for (long long py_j{k} = 0; py_j{k} < {x}__len; py_j{k}++) "
+                            f"if ({src}[{src}__len - {x}__len + py_j{k}] != {x}[py_j{k}]) py_ok{k} = 0;",
+                        p + f"    if (py_ok{k}) {hi} = {src}__len - {x}__len; }}"]
+        j = self.new_tmp()
+        return out + [p + f"long long py_t{k}[PY_MAXLIST];",
+                      p + f"for (long long py_k{j} = {lo}; py_k{j} < {hi}; py_k{j}++) py_t{k}[py_k{j} - {lo}] = {src}[py_k{j}];",
+                      p + f"for (long long py_k{j} = 0; py_k{j} < {hi} - {lo}; py_k{j}++) {name}[py_k{j}] = py_t{k}[py_k{j}];",
+                      p + f"{name}__len = {hi} - {lo};"]
 
     def _set_op(self, name, et, value, ind, st):
         """a | b, a & b, a - b, a ^ b (and the method forms) on sets."""
@@ -3811,7 +4165,10 @@ class FuncTranslator(MatrixMixin):
                     return self._list_assign(name, et, src_node, ind, st) + post
             elif isinstance(f, ast.Attribute) and f.attr == "copy" and not value.args:
                 src_node = f.value
-            elif isinstance(f, ast.Attribute) and f.attr in ("upper", "lower") and is_str(self.typ(f.value)):
+            elif isinstance(f, ast.Attribute) and f.attr in ("strip", "lstrip", "rstrip", "removeprefix",
+                                                             "removesuffix") and is_str(self.typ(f.value)):
+                return self._trim(name, f.attr, f.value, value.args, p, k, st)
+            elif isinstance(f, ast.Attribute) and f.attr in ("upper", "lower", "swapcase") and is_str(self.typ(f.value)):
                 src = self.list_name(f.value, f.attr)
                 return [p + f"for (long long py_k{k} = 0; py_k{k} < {src}__len; py_k{k}++) {name}[py_k{k}] = py_{f.attr}({src}[py_k{k}]);",
                         p + f"{name}__len = {src}__len;"]
@@ -3824,6 +4181,9 @@ class FuncTranslator(MatrixMixin):
                 b = self.list_assign(name, et, value.orelse, ind + 1, st)
                 return [p + f"if ({c}) {{"] + a + [p + "} else {"] + b + [p + "}"]
             return self._copy_from(name, value, p, k)
+        if self.typ(value) == "char" and et == "char":      # a 1-character str such as chr(x)
+            c, _ = self.expr(value)
+            return [p + f"{name}[0] = {c}; {name}__len = 1;"]
         raise Unsupported(f"this way of building a list/str/set is not supported: {ast.unparse(value)}", st)
 
     def _copy_from(self, name, src_node, p, k):
@@ -3845,8 +4205,7 @@ class FuncTranslator(MatrixMixin):
                 return " ".join(self._dict_put(d, key, self.conv(code, t, dict_kv(bt)[1]), dict_kv(bt)[1]))
             return f"{self.subscript(t_node)} = {self.conv(code, t, elem(bt))};"
         if isinstance(t_node, ast.Attribute):
-            base, _ = self.expr(t_node.value)
-            return f"{base}->{cname(t_node.attr)} = {self.conv(code, t, self.typ(t_node))};"
+            return f"{self.field(t_node)} = {self.conv(code, t, self.typ(t_node))};"
         raise Unsupported("tuple assignment target", st)
 
     def tuple_assign(self, st, ind, cmt):
@@ -3890,6 +4249,9 @@ class FuncTranslator(MatrixMixin):
 
 
 # ----------------------------------------------------------------------------- entry point
+RETURN = "__return__"
+
+
 def translate_python(tree, func, prefix, overrides=None, maxlist=8, text_io=False):
     """-> (C code, Signature, ignored top-level statements). Raises Unsupported.
 
@@ -3915,7 +4277,14 @@ def translate_python(tree, func, prefix, overrides=None, maxlist=8, text_io=Fals
                   mt.translate(func, overrides))
     ptypes, ret = mt.sigs[func]
     names = [a.arg for a in fdef.args.args]
-    inputs, cparams = python_inputs(names, ptypes)
+    inputs, cparams = python_inputs(names, ptypes, fdef.widths)
+    for i in inputs:
+        if getattr(i, "tuples", None):
+            i.sizes = [f"{i.name}_len", i.tuples]
+            if func == py_classes.CALLS:
+                i.max_rows = 5          # five calls: enough for most bugs of a cache or a queue
+            if i.tuples > 6:
+                raise Unsupported("tuples with more than 6 values are not supported", fdef)
     if is_mat(ret):
         e = ret[4:-1]
         sig = Signature("python", func, prefix + func, "matrix", ctype_of(e), inputs, cparams, mt.prototype(func),

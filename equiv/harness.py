@@ -41,6 +41,10 @@ def harness_type(a: Input, b: Input):
             cat = "int"
     if is_stringy(a, b):
         cat, ct = "char", "char"
+    if cat == "int" and (a.unsigned or b.unsigned) and (a.ctype in PY_TYPES or b.ctype in PY_TYPES) and \
+            a.kind == "scalar":
+        # Python has no unsigned numbers: a negative number goes in as it is, and C converts it at the call
+        return "long long", cat, False
     return ct, cat, a.unsigned or b.unsigned
 
 
@@ -284,6 +288,7 @@ def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=
         nd = nondet_name(ct)
         decls.add(f"{ct} {nd}(void);")
         name = f"in{i}_{a.name}"
+        both_c = a.ctype not in PY_TYPES and b.ctype not in PY_TYPES
         lo, hi = (int_range if int_range else (None, None))
         if uns and lo is not None:
             lo = max(lo, 0)
@@ -291,15 +296,20 @@ def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=
         def restrict(v):
             out = []
             if cat == "float":
+                # EQUIV_ALL_VALUES: a quick extra run with every value, NaN and infinity included
+                out.append("#ifndef EQUIV_ALL_VALUES")
                 out.append(f"    __CPROVER_assume({v} == {v});   /* not NaN */")
                 if lo is not None:
                     out.append(f"    __CPROVER_assume({v} >= {lo} && {v} <= {hi});")
                 else:
                     out.append(f"    __CPROVER_assume({v} > -1e300 && {v} < 1e300);  /* finite */")
+                out.append("#endif")
+            elif cat == "char" and both_c and a.kind == "scalar":
+                pass        # a C char holds any byte: -128..127 (or 0..255 when unsigned)
             elif cat == "char":
                 out.append(f"    __CPROVER_assume({v} >= 1 && {v} <= 127);   /* ASCII, not '\\0' */")
             elif cat == "int" and lo is not None:
-                out.append(f"    __CPROVER_assume({v} >= {lo} && {v} <= {hi});")
+                out += ["#ifndef EQUIV_ALL_VALUES", f"    __CPROVER_assume({v} >= {lo} && {v} <= {hi});", "#endif"]
             return out
 
         if a.kind == "scalar":

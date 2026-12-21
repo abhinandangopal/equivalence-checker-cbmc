@@ -212,6 +212,9 @@ class MatrixMixin:
 
     def mat_assign(self, name, t, value, st):
         """Lines that store the matrix `value` in `name`."""
+        if isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr == "copy" and \
+                not value.args and is_mat(self.typ(value.func.value)):
+            value = Forms.row_copies(value.func.value, value)   # m.copy(): the same rows (as values)
         vt = self.typ(value)
         if vt == "list[]":
             return [f"{name}__len = 0;"]

@@ -124,7 +124,9 @@ def inputs_from_params(params):
             nxt = params[i + 1] if i + 1 < len(params) else None
             binds = (
                 nxt is not None and not nxt[2] and cat_of_ctype(nxt[1]) == "int"
-                and (nxt[0].lower() in LEN_NAMES or nxt[0].lower() in (f"{name}_len", f"n_{name}", f"{name}_size", f"len_{name}"))
+                and (nxt[0].lower() in LEN_NAMES or nxt[0].lower() in
+                     {f"{name}_len", f"n_{name}", f"{name}_size", f"len_{name}", f"n{name}", f"{name}n", f"{name}_n",
+                      f"len{name}", f"{name}len", f"size_{name}", f"{name}_count", f"num_{name}", f"{name}size"})
             )
             cat = cat_of_ctype(ctype)
             kind = "string" if (cat == "char" and not binds) else "array"

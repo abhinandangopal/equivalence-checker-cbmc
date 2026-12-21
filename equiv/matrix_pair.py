@@ -108,7 +108,8 @@ def signature(fd, symbol, type_info, resolve, error):
         group = [p for p in params[i:j] if any(not isinstance(x, str) for x in p[4])]
         sizes = []
         while j < len(params) and params[j][0] in ints and params[j][0].lower() in DIM_NAMES | {"n1", "n2", "p", "k"} \
-                and len(sizes) < 3 and params[j][0] not in used:
+                and len(sizes) < 3 and params[j][0] not in used \
+                and not (sizes and all(p[1] == "matrix" and p[4] == [None, 2] for p in group)):
             sizes.append(params[j][0])
             j += 1
         if not sizes and not used:      # f(int n, int **m)
@@ -288,6 +289,8 @@ def shapes(sa, sb):
         if a.kind == "scalar":
             out.append(None)
             continue
+        if sa.lang != "c" and sb.lang == "c":       # the C sizes are tied to other parameters
+            a, b = b, a
         labels = getattr(a, "sizes", None) or getattr(b, "sizes", None) or \
             [f"rows{i}", f"cols{i}"][:2 if a.kind == "matrix" else 1]
         out.append(list(labels))
@@ -301,6 +304,82 @@ def shapes(sa, sb):
     return out, names
 
 
+def smallest(sa, sb):
+    """{size name: 0} for the lengths of lists of pairs, which can be empty (a matrix has at least 1 row)."""
+    sizes, _ = shapes(sa, sb)
+    return {labels[0]: 0 for a, b, labels in zip(sa.inputs, sb.inputs, sizes)
+            if labels and (getattr(a, "tuples", None) or getattr(b, "tuples", None))}
+
+
+def largest(sa, sb):
+    """{size name: most rows}: MAX_SIDE, or more for a sequence of calls (an LRU cache needs 5 to show a bug)."""
+    sizes, names = shapes(sa, sb)
+    out = {n: MAX_SIDE for n in names}
+    for a, b, labels in zip(sa.inputs, sb.inputs, sizes):
+        if labels and isinstance(labels[0], str):
+            out[labels[0]] = max(getattr(a, "max_rows", MAX_SIDE), getattr(b, "max_rows", MAX_SIDE))
+    return out
+
+
+def graph_scalars(sa, sb, int_range):
+    """Whole-number inputs that are checked one value at a time (the number of nodes of a graph)."""
+    if not (smallest(sa, sb) and int_range and int_range[1] - int_range[0] <= 12):
+        return []
+    return [f"in{i}_{a.name}" for i, a in enumerate(sa.inputs) if a.kind == "scalar" and a.cat == "int"][:1]
+
+
+def graph_parts(sa, sb, int_range):
+    """One CBMC run for each number of nodes and of edges (all the numbers up to 0 together)."""
+    sizes, names = shapes(sa, sb)
+    least = smallest(sa, sb)
+    nums = graph_scalars(sa, sb, int_range)
+    lo, hi = int_range
+    vals = [(lo, min(hi, 0))] + [(v, v) for v in range(max(lo, 1), hi + 1)] if nums else [None]
+    most = largest(sa, sb)
+    dims = [[(d, d) for d in range(least.get(n, 1), most[n] + 1)] for n in names]
+    out = []
+    for v in vals:
+        combos = [[]]
+        for n, ds in zip(names, dims):
+            combos = [c + [(n, d)] for c in combos for d in ds]
+        for c in combos:
+            flags = [f"-D LO_{nums[0]}={v[0]} -D HI_{nums[0]}={v[1]}"] if v else []
+            flags += [f"-D LO_dim_{n}={d[0]} -D HI_dim_{n}={d[1]}" for n, d in c]
+            out.append(" ".join(flags))
+    return out
+
+
+def class_parts(sa, sb, ops, int_range):
+    """Calls to a class: one CBMC run for each sequence of methods (get, put, put, ...), so that in each run
+    it is known which method every call goes to. The numbers passed to them stay free."""
+    from itertools import product
+    sizes, names = shapes(sa, sb)
+    most = largest(sa, sb)
+    calls = next(labels[0] for a, labels in zip(sa.inputs, sizes) if getattr(a, "ops", None))
+    nums = graph_scalars(sa, sb, int_range)     # the first number given to the class (a capacity, a size)
+    lo, hi = int_range
+    vals = [(lo, min(hi, 0))] + [(v, v) for v in range(max(lo, 1), hi + 1)] if nums else [None]
+    out = []
+    # short sequences first (cheap), then the longest ones with the capacities most bugs show with (2, then 1, ...)
+    order = sorted(vals, key=lambda v: (v is None or v[0] != 2, v is None or v[0] != 1, v and v[0] <= 0)) \
+        if nums else vals
+    for d in range(0, most[calls] + 1):
+        for v in order if d else [(lo, hi)] if nums else [None]:
+            for seq in product(range(ops), repeat=d):
+                flags = [f"-D LO_{nums[0]}={v[0]} -D HI_{nums[0]}={v[1]}"] if v else []
+                flags += [f"-D LO_dim_{calls}={d} -D HI_dim_{calls}={d}"] + [f"-D OP_{r}={w}" for r, w in enumerate(seq)]
+                out.append(" ".join(flags))
+    # the longest sequences with the first capacity (2) go before the second longest: many bugs (an LRU cache
+    # that forgets to refresh) only show there; the others follow every shorter sequence, so that when time runs
+    # out every shorter sequence has been checked
+    if nums and most[calls] >= 4:
+        first = f"-D LO_{nums[0]}={order[0][0]} -D HI_{nums[0]}={order[0][1]} -D LO_dim_{calls}={most[calls]} "
+        early = [p for p in out if p.startswith(first)]
+        k = next(i for i, p in enumerate(out) if f"-D LO_dim_{calls}={most[calls] - 1} " in p)
+        out = out[:k] + early + [p for p in out[k:] if p not in early]
+    return out
+
+
 def _nondet(ct):
     return "nondet_" + ct.replace(" ", "_")
 
@@ -308,6 +387,8 @@ def _nondet(ct):
 def generate(sa, sb, int_range, compare_arrays, maxlist, harness_type):
     """The harness: all shapes, any values, both functions, equal results."""
     sizes, names = shapes(sa, sb)
+    least = smallest(sa, sb)
+    most = largest(sa, sb)
     lo, hi = int_range if int_range else (None, None)
     L = ["/* Equivalence harness for functions with matrices (generated). CBMC checks main() below. */",
          '#include "equiv_prelude.h"', f"#define SIDE {MAX_SIDE}      /* most rows and columns */",
@@ -336,9 +417,14 @@ def generate(sa, sb, int_range, compare_arrays, maxlist, harness_type):
             body += [f"    {v} = {_nondet(ct)}();", limit(v)]
             continue
         rows, cols = (sizes[i] + [None])[:2]
-        for r in range(rows if isinstance(rows, int) else MAX_SIDE):
+        for r in range(rows if isinstance(rows, int) else most.get(rows, MAX_SIDE)):
             for c in range(1 if cols is None else cols if isinstance(cols, int) else MAX_SIDE):
                 x = f"{v}[{r if cols is None else r * STRIDE + c}]"
+                if c == 0 and getattr(a, "ops", None):      # which method call r goes to, when the run fixes it
+                    body += [f"    {x} = {_nondet(ct)}();",     # (an input, so that the trace shows it)
+                             f"#ifdef OP_{r}\n    __CPROVER_assume({x} == OP_{r});\n#else",
+                             f"    __CPROVER_assume({x} >= 0 && {x} < {a.ops});\n#endif"]
+                    continue
                 body += [f"    {x} = {_nondet(ct)}();", limit(x)]
     dim = lambda x: str(x) if isinstance(x, int) else f"d_{x}"
     L.append("")
@@ -420,15 +506,24 @@ def generate(sa, sb, int_range, compare_arrays, maxlist, harness_type):
     M = ["int main(void)", "{"] + [x for x in body if x]
     for n in names:
         M.append(f"    int dim_{n} = nondet_int();")
-        M.append(f"    __CPROVER_assume(dim_{n} >= 1 && dim_{n} <= SIDE);")
+        M.append(f"    __CPROVER_assume(dim_{n} >= {least.get(n, 1)} && dim_{n} <= {most[n]});")
+    fixed = graph_scalars(sa, sb, int_range)
+    for v in fixed:
+        M.append(f"#ifndef LO_{v}\n#define LO_{v} ({lo})\n#define HI_{v} ({hi})\n#endif")
+    for n in names:
+        M.append(f"#ifndef LO_dim_{n}\n#define LO_dim_{n} {least.get(n, 1)}\n#define HI_dim_{n} {most[n]}\n#endif")
     M.append("#ifdef EQUIV_SPLIT\n    __CPROVER_assume(EQUIV_SPLIT);   /* this run checks one part of the inputs */\n#endif")
     M.append("    /* one shape after the other: CBMC works out the loops exactly when the sizes are known */")
     ind = "    "
-    for n in names:
-        M.append(f"{ind}for (int k_{n} = 1; k_{n} <= SIDE; k_{n}++)")
+    for v in fixed:         # a known number of nodes: CBMC works out much more before the solver starts
+        M.append(f"{ind}for (long long k_{v} = LO_{v}; k_{v} <= HI_{v}; k_{v}++)")
         ind += "    "
-    cond = " && ".join(f"dim_{n} == k_{n}" for n in names) or "1"
-    M.append(f"{ind}if ({cond}) {{ equiv_shape({', '.join('k_' + n for n in names)}); return 0; }}")
+    for n in names:
+        M.append(f"{ind}for (int k_{n} = LO_dim_{n}; k_{n} <= HI_dim_{n}; k_{n}++)")
+        ind += "    "
+    cond = " && ".join([f"{v} == k_{v}" for v in fixed] + [f"dim_{n} == k_{n}" for n in names]) or "1"
+    sets = "".join(f"{v} = k_{v}; " for v in fixed)
+    M.append(f"{ind}if ({cond}) {{ {sets}equiv_shape({', '.join('k_' + n for n in names)}); return 0; }}")
     M += ["    return 0;", "}"]
     return "\n".join(L[:8] + sorted(decls) + L[8:] + M) + "\n"
 
@@ -506,6 +601,15 @@ def _compare(sa, sb, results, dim, compare_arrays):
 def size_text(sa, sb):
     """The matrix sizes that were checked, for the answer."""
     sizes, names = shapes(sa, sb)
+    least = smallest(sa, sb)
+    if least:
+        what = "pairs" if all(s[1] == 2 for s in sizes if s and len(s) == 2) else "tuples"
+        rest = [n for n in names if n not in least]
+        top = max(largest(sa, sb).values())
+        if any(getattr(x, "max_rows", 0) for x in sa.inputs + sb.inputs):
+            return f"sequences of 0 to {top} calls"
+        return f"lists of 0 to {top} {what}" + (
+            f" and other lists/matrices of 1 to {MAX_SIDE} rows and columns" if rest else "")
     if names:
         return f"matrices of 1 to {MAX_SIDE} rows and columns (all rows the same length)"
     return "matrices of size " + ", ".join(" x ".join(map(str, s)) for s in sizes if s and len(s) == 2)
@@ -514,7 +618,9 @@ def size_text(sa, sb):
 def case_from_trace(vals, sa, sb, to_number):
     """The inputs in a counterexample -> (case, {size name: value})."""
     sizes, names = shapes(sa, sb)
-    dims = {n: max(1, min(MAX_SIDE, int(to_number(vals.get(f"dim_{n}", "1"))))) for n in names}
+    least = smallest(sa, sb)
+    most = largest(sa, sb)
+    dims = {n: max(least.get(n, 1), min(most[n], int(to_number(vals.get(f"dim_{n}", "1"))))) for n in names}
     size = lambda x: x if isinstance(x, int) else dims[x]
     num = lambda x: int(x) if isinstance(x, bool) else x
     case = []
@@ -549,10 +655,11 @@ def run_c(sig, source, case, dims, workdir, label, error):
         ct = inp.ctype.replace("const", "").strip()
         cell = lambda r, c: _lit(data[r][c], inp.cat) if data is not None and r < len(data) and c < len(data[r]) \
             else str(FILLER if data is None else 0)
-        L.append(f"    static {ct} {name}[{rows}][{cols}] = {{" + ", ".join(
-            "{" + ", ".join(cell(r, c) for c in range(cols)) + "}" for r in range(rows)) + "};")
+        room = max(rows, 1)
+        L.append(f"    static {ct} {name}[{room}][{cols}] = {{" + ", ".join(
+            "{" + ", ".join(cell(r, c) for c in range(cols)) + "}" for r in range(room)) + "};")
         if inp.layout == "pointers" and inp.kind == "matrix":
-            L.append(f"    {ct} *{name}_row[{rows}]; for (int i = 0; i < {rows}; i++) {name}_row[i] = {name}[i];")
+            L.append(f"    {ct} *{name}_row[{room}]; for (int i = 0; i < {rows}; i++) {name}_row[i] = {name}[i];")
         show.append(f'    fprintf(res, "{key} {rows} {cols}"); for (int i = 0; i < {rows}; i++) for (int j = 0; j < {cols}; '
                     f'j++) fprintf(res, " {fmt}", ({cast}){name}[i][j]); fprintf(res, "\\n");')
         return f"{name}_row" if inp.layout == "pointers" and inp.kind == "matrix" else f"(void *){name}"
@@ -577,7 +684,8 @@ def run_c(sig, source, case, dims, workdir, label, error):
             else:
                 fixed = inp.layout == "array" and inp.stride != STRIDE or isinstance(inp.sizes[1], int)
                 args.append(table(f"v{k}", inp, len(data), inp.stride if fixed and inp.layout == "array" else
-                                  len(data[0]), data, "INPUT"))
+                                  len(data[0]) if data else inp.sizes[1] if isinstance(inp.sizes[1], int) else 1,
+                                  data, "INPUT"))
     call = f"{sig.symbol}({', '.join(args)})"
     if sig.ret_cat is None:
         L.append(f"    {call};")
@@ -638,7 +746,7 @@ def outcome(sig, r, case, dims):
             continue
         g, data = r["inputs"][k], case[i]
         k += 1
-        grids.append(g[0][:len(data)] if inp.kind == "array" else [row[:len(data[0])] for row in g])
+        grids.append(g[0][:len(data)] if inp.kind == "array" else [row[:len(data[0])] for row in g[:len(data)]])
     if kind == "value":
         return ("value", r["ret"]), f"returns {r['ret']}"
     if kind == "changed":

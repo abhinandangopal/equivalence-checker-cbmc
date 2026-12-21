@@ -19,6 +19,8 @@ def main():
         fn = ns[data["func"]]
         for case in data["cases"]:
             args = [list(a) if isinstance(a, list) else a for a in case]
+            for i in data.get("tuples", ()):        # a list of pairs
+                args[i] = [tuple(x) for x in args[i]]
             out = io.StringIO()
             sys.stdout = out                # what the function prints is compared
             sys.stdin = io.StringIO(data.get("stdin", ""))

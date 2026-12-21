@@ -199,7 +199,10 @@ class PySide:
 
     def run(self, cases, timeout=30, stdin=""):
         payload = {"source": self.source, "filename": self.filename, "func": self.sig.name,
-                   "cases": [self._args(c) for c in cases], "stdin": stdin}
+                   "cases": [self._args(c) for c in cases], "stdin": stdin,
+                   "tuples": [k for k, n in enumerate(self.sig.py_params) for c in self.sig.cparams
+                              if c.name == n and c.role == "matrix"
+                              and getattr(self.sig.inputs[c.input_index], "tuples", None)]}
         try:
             p = subprocess.run([sys.executable, "-I", os.path.join(HERE, "py_runner.py")],
                                input=json.dumps(payload), capture_output=True, text=True, timeout=timeout)

@@ -108,6 +108,12 @@ SAMPLES = [
      "is_anagram", "YES"),
     ("Pairs C vs Python: anagram check with a mistake", "pairs/anagram.c", "pairs/anagram_wrong.py",
      "is_anagram", "NO"),
+    ("Python vs Python: topological sort, Kahn's queue vs depth-first search", "py_py/topo_kahn.py",
+     "py_py/topo_dfs.py", "topo_sort_a|topo_sort_b", "NO"),
+    ("C vs C: swap with a temporary vs XOR swap (same variable twice)", "c_c/swap_temp.c", "c_c/swap_xor.c",
+     "swap_a|swap_b", "NO"),
+    ("Python vs Python: LRU cache classes, one forgets to refresh on get (slow: about 1-2 minutes)",
+     "py_py/lru_linked.py", "py_py/lru_no_refresh.py", "call_sequence", "NO"),
 ]
 
 
