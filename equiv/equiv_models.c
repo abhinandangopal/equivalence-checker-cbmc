@@ -54,6 +54,27 @@ double nondet_double(void);
         if (NAME##_in[i] > x) __CPROVER_assume(NAME##_out[i] >= r);                  \
     }
 
+#ifdef EQUIV_KNOWN_VALUES
+/* The programs run on known values, so the square root can be worked out: Newton's method, then the
+   nearest double is picked exactly (the midpoint of two doubles has 54 bits, its square fits in _Float128). */
+double sqrt(double x)
+{
+    if (x != x || x < 0) return 0.0 / 0.0;
+    if (x == 0 || x > 1.7e308) return x;
+    double u = 1;
+    while (u * u * 4 <= x) u = u * 2;
+    while (u * u > x) u = u / 2;             /* u <= sqrt(x) < 2u */
+    double r = 1.5 * u;
+    for (int i = 0; i < 6; i++) r = (r + x / r) / 2;
+    double ulp = u * 0x1p-52;
+    for (int i = 0; i < 2; i++) {
+        _Float128 up = (_Float128)r + (_Float128)ulp / 2, down = (_Float128)r - (_Float128)ulp / 2;
+        if (up * up < (_Float128)x) r = r + ulp;
+        else if (down * down > (_Float128)x) r = r - ulp;
+    }
+    return r;
+}
+#else
 EQ_UF1(sqrt,
        if (x != x || x < 0) return 0.0 / 0.0;
        if (x == 0 || x == 1 || x > 1.7e308) return x;
@@ -66,6 +87,7 @@ EQ_UF1(sqrt,
        /* sqrt(x) lies between x and 1 (no multiplications: they make the SAT problem much harder) */
        __CPROVER_assume(x < 1 ? (r > x && r < 1) : (r < x && r > 1));
        EQ_MONO(sqrt))
+#endif
 
 EQ_UF1(cbrt,
        if (x != x || x == 0 || x == 1 || x == -1) return x,
@@ -123,6 +145,7 @@ EQ_UF2(pow,
        if (y == 0) return 1.0;
        if (y == 1) return x;
        if (y == 2) return x * x;
+       if (y == 0.5 && x >= 0) return sqrt(x);
        if (y == -1) return 1.0 / x;
        if (x == 1) return 1.0;
        if (x == 0 && y > 0) return 0.0,

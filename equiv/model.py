@@ -20,6 +20,10 @@ from typing import List, Optional
 # parameter, is treated as that array's length: f(int *a, int n), f(xs, n).
 LEN_NAMES = {"n", "len", "length", "size", "count", "num", "sz", "cnt", "len_", "length_"}
 
+# ... and the number of rows / columns when it follows a matrix: f(int **m, int rows, int cols)
+DIM_NAMES = LEN_NAMES | {"m", "r", "c", "rows", "cols", "row", "col", "nrows", "ncols", "h", "w", "height", "width",
+                         "dim", "order"}
+
 
 @dataclass
 class Input:
@@ -59,6 +63,7 @@ class Signature:
     main_no_return: bool = False                          # C main that can end without a return (exit 0)
     uses_io: bool = False                                 # reads standard input or prints
     exit_symbol: Optional[str] = None                     # Python only: int f(void) giving the sys.exit() code
+    outs: List[str] = field(default_factory=list)         # C only: pointer parameters returned as extra results
     program: bool = False                                 # a whole program (C main / Python script)
 
     def describe(self):
@@ -70,9 +75,17 @@ class Signature:
                         and not c.name.endswith("__len")]
                 extra = f", length {lens[0]}" if lens else ("" if i.has_len else " (fixed length)")
                 return f"{i.name}: array of {i.cat}{extra}"
+            if i.kind == "matrix":
+                return f"{i.name}: matrix of {i.cat}"
             return f"{i.name}: {i.cat}"
-        if self.ret_cat == "array":
+        if self.ret_cat is None and self.outs:
+            ret = "result in " + ", ".join(self.outs)
+        elif self.ret_cat == "matrix":
+            ret = f"matrix of {self.ret_elem_cat}"
+        elif self.ret_cat == "array":
             ret = "str" if self.ret_is_str else f"list of {self.ret_elem_cat}"
+            if self.outs:
+                ret = "results through " + ", ".join("*" + o for o in self.outs) + " (after the return value, if any)"
         else:
             ret = self.ret_cat or "void"
         return f"{self.name}(" + ", ".join(one(i) for i in self.inputs) + f") -> {ret}"

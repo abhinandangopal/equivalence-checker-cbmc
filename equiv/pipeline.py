@@ -18,7 +18,7 @@ import time
 from dataclasses import dataclass, field
 from typing import List, Optional
 
-from . import c_frontend, py_frontend, harness, cbmc_runner, concrete
+from . import c_frontend, py_frontend, harness, cbmc_runner, concrete, py_defaults, matrix_pair
 
 
 REC_START = 3      # first recursion depth tried for recursive functions
@@ -121,6 +121,10 @@ def load_program(label, filename, source):
         if p.lang == "python":
             p.tree = py_frontend.parse_python(p.source, filename)
             p.functions = py_frontend.list_functions(p.tree)
+            p.tree = py_defaults.expand(p.tree)         # C has no default parameter values
+            nodes = {f.name: f for f in p.tree.body if isinstance(f, ast.FunctionDef)}
+            for f in p.functions:
+                f["node"] = nodes.get(f["name"], f["node"])
         else:
             p.tree, p.preprocessed, p.functions, p.typedefs = c_frontend.parse_c(p.source, f"prog{label}.c")
     except SyntaxError as e:
@@ -165,14 +169,50 @@ def show_name(name):
 
 
 # ----------------------------------------------------------------------------- helpers
-def _c_side(prog, func):
+def _py_node(prog, func):
+    return next((f for f in prog.tree.body if isinstance(f, ast.FunctionDef) and f.name == func), None)
+
+
+def _python_input_count(prog, func):
+    """How many inputs a Python function has."""
+    f = _py_node(prog, func)
+    return len(py_frontend.python_inputs([a.arg for a in f.args.args], py_frontend.guess_param_types(f))[0])
+
+
+def _leave_out_defaults(prog, func, other, other_func, other_sig):
+    """The version of a Python function without its default parameters, if the other function has fewer inputs."""
+    fewer = py_defaults.FEWER + func
+    if prog.lang != "python" or _py_node(prog, fewer) is None:
+        return func
+    n = len(other_sig.inputs) if other_sig else _python_input_count(other, other_func)
+    return fewer if n < _python_input_count(prog, func) else func
+
+
+def _c_side(prog, func, other=None, other_func=None):
     node = next(f["node"] for f in prog.functions if f["name"] == func)
     sym = f"prog{prog.label}_{func}"
     sig = c_frontend.c_signature(node, sym, prog.typedefs)
     sig.uses_io = c_frontend.uses_io(prog.source)
-    tu, mapping = c_frontend.build_tu(prog.source, f"prog{prog.label}.c", f"prog{prog.label}_", prog.tree,
-                                      0 if prog.label == "A" else 1)
+    tu, mapping, marked = c_frontend.build_tu(prog.source, f"prog{prog.label}.c", f"prog{prog.label}_", prog.tree,
+                                              0 if prog.label == "A" else 1, prog.typedefs, not sig.program)
     gcc_src = c_frontend.build_gcc_source(prog.source, mapping)
+    if other is not None and other.lang == "python" and other_func != py_frontend.SCRIPT and not sig.program:
+        # int f(int a, int b, int *x, int *y) next to a Python f(a, b): x and y are results
+        extra = len(sig.inputs) - _python_input_count(other, other_func)
+        if extra > 0 and matrix_pair.is_matrix_pair(sig, sig):
+            matrix_pair.drop_outputs(sig, extra)
+            extra = 0
+        if not sig.program and matrix_pair.is_matrix_pair(sig, sig) and matrix_pair.unknown_size(sig):
+            raise c_frontend.CFrontendError(f"parameter '{matrix_pair.unknown_size(sig)}': its size is not given by "
+                                            "another parameter (int n, or int rows, int cols)")
+        outs = c_frontend.out_params(node, prog.typedefs) if extra > 0 else []
+        outs = [o for o in outs if not any(c.role == "len" and sig.inputs[c.input_index].name == o for c in sig.cparams)]
+        if extra > 0 and len(outs) == extra:
+            sig, wrapper = c_frontend.with_out_params(sig, outs)
+            tu += wrapper
+            gcc_src += wrapper
+    if marked:
+        sig.exc_symbol = f"prog{prog.label}_div0_get"
     return sig, tu, mapping, gcc_src
 
 
@@ -180,22 +220,26 @@ def _py_overrides(prog, func, other_sig):
     """Types for the Python parameters taken from the other (C) function."""
     if other_sig is None or other_sig.lang != "c":
         return None
-    f = next(fn["node"] for fn in prog.functions if fn["name"] == func)
+    f = _py_node(prog, func)
+    if f is None:
+        return None
     names = [a.arg for a in f.args.args]
     guessed = py_frontend.guess_param_types(f)
     py_inputs, _ = py_frontend.python_inputs(names, guessed)
     def seq(inp):
+        if inp.kind == "matrix":
+            return f"mat[{'float' if inp.cat == 'float' else 'int'}]"
         return "list[char]" if inp.cat == "char" else f"list[{'float' if inp.cat == 'float' else 'int'}]"
     ov = {}
     if len(py_inputs) == len(other_sig.inputs):
         for pi, oi in zip(py_inputs, other_sig.inputs):
-            ov[pi.name] = seq(oi) if oi.kind in ("array", "string") else oi.cat
+            ov[pi.name] = seq(oi) if oi.kind in ("array", "string", "matrix") else oi.cat
     elif len(names) == len(other_sig.cparams):
         for n, cp in zip(names, other_sig.cparams):
             inp = other_sig.inputs[cp.input_index]
-            if cp.role == "array":
+            if cp.role in ("array", "matrix"):
                 ov[n] = seq(inp)
-            elif cp.role == "len":
+            elif cp.role in ("len", "size"):
                 ov[n] = "int"
             else:
                 ov[n] = inp.cat
@@ -236,6 +280,14 @@ def _plain(x):
 
 def _cex_from_trace(vals, sa, sb, maxn):
     """Concrete input case, input rows and what CBMC's model says each side gives."""
+    if matrix_pair.is_matrix_pair(sa, sb):
+        case, _ = matrix_pair.case_from_trace(vals, sa, sb, cbmc_runner.to_number)
+        model = {}
+        for side, sig in (("A", sa), ("B", sb)):
+            exc = cbmc_runner.to_number(vals.get(f"exc_{side}", "0"))
+            model[side] = ("divides by zero" if sig.lang == "c" else f"raises {py_frontend.exc_name(exc)}") if exc else \
+                f"returns {vals[f'out_{side}']}" if f"out_{side}" in vals else "gives a different result"
+        return case, [{"input": i.name, "value": str(v)} for i, v in zip(sa.inputs, case)], model
     case, rows = [], []
     for i, inp in enumerate(sa.inputs):
         name = f"in{i}_{inp.name}"
@@ -260,7 +312,8 @@ def _cex_from_trace(vals, sa, sb, maxn):
     for side, sig in (("A", sa), ("B", sb)):
         exc = cbmc_runner.to_number(vals.get(f"exc_{side}", "0")) if sig.exc_symbol else 0
         if exc:
-            model[side] = f"raises {py_frontend.exc_name(exc)}" if exc != 9 else "returns None"
+            model[side] = "crashes (division by zero)" if sig.lang == "c" else \
+                f"raises {py_frontend.exc_name(exc)}" if exc != 9 else "returns None"
         elif sig.ret_cat == "array":
             arr = vals.get(f"{side}_ret", {})
             ln = cbmc_runner.to_number(vals.get(f"{side}_ret_len", "0"))
@@ -410,13 +463,17 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
     # ---- stage 3: signatures
     sigs, tus, gcc_srcs = {}, {}, {}
     try:
-        for p, fn in ((pa, func_a), (pb, func_b)):
+        for p, fn, o, ofn in ((pa, func_a, pb, func_b), (pb, func_b, pa, func_a)):
             if p.lang == "c":
-                sigs[p.label], tus[p.label], _, gcc_srcs[p.label] = _c_side(p, fn)
+                sigs[p.label], tus[p.label], _, gcc_srcs[p.label] = _c_side(p, fn, o, ofn)
     except c_frontend.CFrontendError as e:
         st.append(Stage("3. Function signatures", "error", f"Cannot build a harness for this C function: {e}"))
         return _finish(R, "ERROR", "?", "", "The selected C function's signature is not supported.", str(e))
 
+    if not any(fn == py_frontend.SCRIPT for fn in (func_a, func_b)):
+        full_a, full_b = func_a, func_b
+        func_a = _leave_out_defaults(pa, full_a, pb, full_b, sigs.get("B"))
+        func_b = _leave_out_defaults(pb, full_b, pa, full_a, sigs.get("A"))
     translations = {}
     untranslatable = {}
     io_any = any(c_frontend.uses_io(p.source) if p.lang == "c" else py_frontend.uses_io(p.tree) for p in (pa, pb))
@@ -428,6 +485,8 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         # a line read as text holds numbers written out in digits
         digits = len(str(max(abs(s.int_range[0]), abs(s.int_range[1])))) + 1 if s.int_range else 20
         maxlist = max(maxlist, min(40, 2 * (digits + 1)))     # room for a line of two numbers
+    # a table with a fixed size in the source, such as [0] * 256, must fit in a translated list
+    maxlist = max([maxlist] + [n for p in (pa, pb) if p.lang == "python" for n in _list_sizes(p.tree)])
     for p, fn, other in ((pa, func_a, pb), (pb, func_b, pa)):
         if p.lang != "python":
             continue
@@ -535,6 +594,15 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         while (r[1] - r[0]) // 10 >= 20 and len(ranges) < 4:
             r = (r[0] // 10 if r[0] < 0 else r[0], r[1] // 10 if r[1] > 0 else r[1])
             ranges.append(r)
+    # text inputs: if any character at all takes too long, all texts made of four characters are checked
+    alphabet = None
+    letters = ""
+    if not program and s.auto_narrow and any(harness.is_stringy(a, b) for a, b in zip(sa.inputs, sb.inputs)):
+        for ch in "".join(_text_literals(pa) + _text_literals(pb))[:2] + "abA0 ":
+            if ch not in letters and " " <= ch <= "~":
+                letters += ch
+        letters = letters[:4]
+        ranges.append(ranges[-1])
     files = ["harness.c", "progA.c", "progB.c", "equiv_models.c"]
     rec_funcs = sorted({m for lbl in ("A", "B") for m in re.findall(
         r"\b(prog[AB]_\w+)\s*\([^;{)]*\)\s*\{", tus[lbl]) if re.search(r"\b%s\s*\(" % m, _body_after(tus[lbl], m))})
@@ -547,6 +615,62 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
     narrow_why = "in time"
     loops = None
     used_maxch = s.maxch
+    outgrown = None         # an input where a Python integer does not fit in the 64-bit model
+    settled = False         # decided value by value, without the runs below
+    proved = None           # (lo, hi, run) proved value by value
+    one = harness.one_number(sa, sb, io_cfg, program)
+    vrange = (1, 127) if one and one[2] == "char" else next((r for r in ranges if r), None)
+    if one and vrange:
+        lo, hi = vrange
+        if any(x.inputs[0].unsigned for x in (sa, sb)):
+            lo = max(lo, 0)
+        hsrc, _ = harness.generate(sa, sb, s.maxn, vrange if one[2] == "int" else ranges[0], s.compare_arrays, maxlist,
+                                   io_cfg)
+        with open(os.path.join(R.workdir, "harness_values.c"), "w", encoding="utf-8") as f:
+            f.write(harness.by_value(hsrc, one[0], one[1]))
+        steps = [-20, 21, 41, 51, 61, 81, 101, 151, 301, 501, 751, 1001]     # small values first: the quickest
+        groups = [(max(lo, a), min(hi, b - 1)) for a, b in zip(steps, steps[1:])] + \
+            [(max(lo, 1001), hi), (lo, min(hi, -21))]
+        v = cbmc_runner.run_values(R.workdir, files, [g for g in groups if g[0] <= g[1]],
+                                   min(60, 0.35 * s.timeout), one[0])
+        rng, props = vrange, []
+        # the values that were all proved, without a gap, around the smallest group
+        a = b = None
+        for x, y in v["proved"]:
+            if x <= max(lo, min(hi, 0)) <= y:
+                a, b = x, y
+        if a is not None:
+            for x, y in v["proved"]:
+                b = y if x == b + 1 else b
+            for x, y in reversed(v["proved"]):
+                a = x if y == a - 1 else a
+            proved = (a, b, v["run"])
+        run = v["found"]
+        if run is None and v["overflow"]:
+            case = [v["overflow"][0]]
+            _, differs, _ = _confirm(R, pa, pb, sa, sb, gcc_srcs, case, s)
+            if differs is not False:
+                run = v["overflow"][1]
+            else:
+                outgrown = case
+                if proved:
+                    run, rng = proved[2], proved[:2]
+        elif run is None and proved and proved[0] <= lo and proved[1] >= hi and (s.int_range or one[2] == "char"):
+            run = proved[2]
+            rng = s.int_range
+        settled = run is not None
+        if settled:
+            hsrc = open(os.path.join(R.workdir, "harness_values.c"), encoding="utf-8").read()
+            props = cbmc_runner.parse_results(run["output"])
+            base, cap = 5000, 5000
+            attempts.append({"run": 1, "input range": f"[{rng[0]}, {rng[1]}]" if rng else "all values", "unwind": base,
+                             "per-loop bounds": "-", "seconds": round(run["seconds"], 1),
+                             "parallel parts": run["parts"], "decided by": run["decided_by"],
+                             "result": "all properties hold" if run["returncode"] == 0 else "difference found"})
+        elif proved:        # nothing to gain from ranges that are already proved
+            ranges = [r for r in ranges if r is None or r[0] < proved[0] or r[1] > proved[1]] or ranges[:1]
+    if settled:
+        ranges = []
     for ri, rng in enumerate(ranges):
         if text_io and program:
             used_maxch = maxchs[ri]
@@ -555,7 +679,8 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
             hsrc = harness.generate_program(sa, sb, s.maxtok, s.outmax, rng, s.strict_ws, s.input_ref,
                                             used_maxch if text_io else 0)
         else:
-            hsrc, _ = harness.generate(sa, sb, s.maxn, rng, s.compare_arrays, maxlist, io_cfg)
+            alphabet = letters if letters and ri == len(ranges) - 1 else None
+            hsrc, _ = harness.generate(sa, sb, s.maxn, rng, s.compare_arrays, maxlist, io_cfg, alphabet)
         with open(os.path.join(R.workdir, "harness.c"), "w", encoding="utf-8") as f:
             f.write(hsrc)
         last = ri == len(ranges) - 1
@@ -573,7 +698,8 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
             model_bound = max(base, longest + 2, s.maxtok + 2)
         if any(p.lang == "python" for p in (pa, pb)):
             model_bound = max(model_bound, maxlist + 1)    # Python helpers walk over lists of up to maxlist items
-        cap = max(s.unwind_cap(rng), base, model_bound)
+        fixed = sorted({n + 2 for p in (pa, pb) for n in _fixed_bounds(p)})     # loops with a fixed length
+        cap = max([s.unwind_cap(rng), base, model_bound] + fixed)
         parts = harness.split_parts(sa, sb, rng, s.maxn, io_cfg, program, n_parallel) if n_parallel > 1 else []
         unwindset = {}
         if model_bound > base:
@@ -598,7 +724,8 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
             all_hold = run["returncode"] == 0 or (run["returncode"] == 10 and not any(
                 x["status"] == "FAILURE" and x["kind"] != "reach" for x in props))
             attempts.append({"run": len(attempts) + 1,
-                             "input range": f"[{rng[0]}, {rng[1]}]" if rng else "all values",
+                             "input range": (f"[{rng[0]}, {rng[1]}]" if rng else "all values") +
+                             (f", characters {alphabet!r}" if alphabet else ""),
                              "unwind": base,
                              "per-loop bounds": ", ".join(f"{k}:{v}" for k, v in sorted(unwindset.items())
                                                           if k.startswith(("progA_", "progB_"))) or "-",
@@ -617,7 +744,11 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
                 lid = cbmc_runner.loop_id(x["id"])
                 cur = unwindset.get(lid, base)
                 if lid and cur < cap:
-                    unwindset[lid] = min(cap, cur * 2 if x["id"].endswith(".recursion") else cur * 4)
+                    if x["id"].endswith(".recursion"):
+                        new = cur * 2
+                    else:       # straight to the next fixed loop length in the source, if there is one
+                        new = max(cur * 4, next((n for n in fixed if n > cur), 0))
+                    unwindset[lid] = min(cap, new)
                     grown = True
             if not grown or time.time() >= range_deadline - 1:
                 break
@@ -626,17 +757,39 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         too_much_output = not eq_fail and any(x["status"] == "FAILURE" and (x["desc"].startswith("model capacity: program") or
                                                                        "prints more than IO_OUTMAX" in x["desc"])
                                               for x in props)
+        only_overflow = eq_fail and not program and not io_any and rng and s.auto_narrow and not any(
+            x["kind"] == "equivalence" and x["status"] == "FAILURE" for x in props)
+        if only_overflow and time.time() < deadline - 2:
+            # the model stops where a Python integer outgrows 64 bits. If the real programs agree there, the
+            # inputs below it can still be checked
+            bad = next(x for x in props if x["kind"] == "pyoverflow" and x["status"] == "FAILURE")
+            case = _cex_from_trace(cbmc_runner.trace_values(cbmc_runner.trace_for(run["output"], bad["id"])),
+                                   sa, sb, s.maxn)[0]
+            _, differs, _ = _confirm(R, pa, pb, sa, sb, gcc_srcs, case, s)
+            if differs is False:
+                if ri + 1 < len(ranges):
+                    outgrown = case
+                    continue
         if (not run["timeout"] and not too_much_output) or last or time.time() >= deadline - 2:
             break
         narrow_why = "inside the output limit" if too_much_output and not run["timeout"] else "in time"
     used = rng
-    if text_io and program and used_maxch != s.maxch:
+    if one and one[2] == "char" and settled:
+        pass
+    elif outgrown is not None and used != s.int_range:
+        narrow_note = (f"For larger numbers (for example {_fmt_case(sa.inputs, outgrown)}) a Python integer grows past "
+                       f"64 bits, which the C model cannot represent, so the proof covers [{used[0]}, {used[1]}].")
+    elif text_io and program and used_maxch != s.maxch:
         narrow_note = (f"CBMC could not finish on inputs of up to {s.maxch} characters {narrow_why}, so the input "
                        f"was shortened to at most {used_maxch} characters.")
     elif used != s.int_range:
         narrow_note = (f"CBMC could not finish on the full input range "
                        f"({'all values' if s.int_range is None else f'[{s.int_range[0]}, {s.int_range[1]}]'}) "
                        f"{narrow_why}, so the range was narrowed to [{used[0]}, {used[1]}].")
+    if alphabet:
+        narrow_note = (narrow_note + " " if narrow_note else "") + (
+            f"CBMC could not finish in time with every character, so the texts were limited to the four characters "
+            f"{', '.join(repr(c) for c in alphabet)}.")
     rng_txt = f"integers limited to [{used[0]}, {used[1]}]" if used else "all integer values"
     if program and text_io:
         h_text = (f"Nondeterministic standard input: any text of 0..{used_maxch} characters (letters, digits, "
@@ -813,13 +966,19 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         return _finish(R, "UNKNOWN", "?", "CBMC (bounded, incomplete)",
                        "CBMC found no difference, but could not finish the proof: " + "; ".join(reasons) + ".", "")
 
-    scope = (f"for every input with integers in [{used[0]}, {used[1]}]" if used
-             else "for every input") + (f" and arrays/strings of length up to {s.maxn}" if any(
-                 i.kind in ("array", "string") for i in sa.inputs) else "")
-    exc_note = " (including which exceptions they raise)" if (sa.exc_symbol or sb.exc_symbol) else ""
+    has_int = any(i.cat in ("int", "float") for i in sa.inputs) or not letters
+    scope = (f"for every input with integers in [{used[0]}, {used[1]}]" if used and has_int
+             else "for every input" if not alphabet else "for every text made of the four characters listed below") + (f" and arrays/strings of length up to {s.maxn}" if any(
+                 i.kind in ("array", "string") for i in sa.inputs) and not matrix_pair.is_matrix_pair(sa, sb) else "")
+    if matrix_pair.is_matrix_pair(sa, sb):
+        scope += " and " + matrix_pair.size_text(sa, sb)
+    exc_note = " (including which exceptions they raise)" if any(
+        x.exc_symbol and x.lang == "python" for x in (sa, sb)) else ""
+    if any(x.exc_symbol and x.lang == "c" for x in (sa, sb)):
+        exc_note += " (a division by zero counts as the same failure on both sides)"
     st.append(Stage("8. Verdict", "ok", "All equivalence assertions hold and all unwinding assertions pass, so the "
                     "loops were fully explored: this is a proof, not a test." + warn))
-    method = "CBMC proof" + (" (narrowed input range)" if narrow_note else "")
+    method = "CBMC proof" + (" (four characters only)" if alphabet else " (narrowed input range)" if narrow_note else "")
     if program and text_io:
         return _finish(R, "EQUIVALENT", "YES", method,
                        f"CBMC proved the two programs print the same output and end the same way{exc_note} for "
@@ -843,6 +1002,20 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
                    (f" {narrow_note}" if narrow_note else ""), "")
 
 
+def _case_sizes(sa, sb, case):
+    """The value of every size parameter in a concrete case with matrices."""
+    dims = {}
+    for v, labels in zip(case, matrix_pair.shapes(sa, sb)[0]):
+        for name, n in zip(labels or [], [len(v), len(v[0]) if v and isinstance(v[0], list) else 0] if labels else []):
+            if isinstance(name, str):
+                dims[name] = n
+    for s in (sa, sb):
+        for c in s.cparams:
+            if c.role == "size":
+                dims.setdefault(c.name, 1)
+    return dims
+
+
 def _confirm(R, pa, pb, sa, sb, gcc_srcs, case, s, stdin=None, program=False):
     """Run both real programs on the counterexample. -> ({A, B} outcomes or None, True/False/None, reason)"""
     try:
@@ -855,6 +1028,15 @@ def _confirm(R, pa, pb, sa, sb, gcc_srcs, case, s, stdin=None, program=False):
             out = {k: _program_outcome(r, s.strict_ws) for k, r in res.items()}
             out["printed"] = {k: r["out"] for k, r in res.items()}
             return out, (not eq), why
+        if matrix_pair.is_matrix_pair(sa, sb):
+            dims = _case_sizes(sa, sb, case)
+            got = []
+            for p, sig in ((pa, sa), (pb, sb)):
+                r = _make_runner(p, sig, None, R.workdir).run([case])[0] if p.lang == "python" else \
+                    matrix_pair.run_c(sig, gcc_srcs[p.label], case, dims, R.workdir, p.label, concrete.RunnerError)
+                got.append(matrix_pair.outcome(sig, r, case, dims))
+            eq, ta, tb = matrix_pair.same(*got)
+            return {"A": ta, "B": tb}, (not eq), ""
         ra = _make_runner(pa, sa, gcc_srcs.get("A"), R.workdir).run([case], stdin=stdin or "")[0]
         rb = _make_runner(pb, sb, gcc_srcs.get("B"), R.workdir).run([case], stdin=stdin or "")[0]
     except concrete.RunnerError as e:
@@ -960,6 +1142,85 @@ def _render_output(vals, side):
         out.append(_render_item(kind, iv if isinstance(iv, (int, float)) else 0,
                                 dv if isinstance(dv, (int, float)) else 0.0, fmt if isinstance(fmt, int) else 0))
     return "".join(out)
+
+
+MAX_TABLE = 1024        # largest fixed-size Python list the translation makes room for
+
+
+def _const_values(tree):
+    """Names that are assigned exactly once, to a whole number: {name: value}."""
+    seen, count = {}, {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+            count[n.id] = count.get(n.id, 0) + 1
+        if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name) and \
+                isinstance(n.value, ast.Constant) and type(n.value.value) is int:
+            seen[n.targets[0].id] = n.value.value
+    return {k: v for k, v in seen.items() if count.get(k) == 1}
+
+
+def _const_int(node, env):
+    """Value of a constant whole-number expression, or None."""
+    if isinstance(node, ast.Constant) and type(node.value) is int:
+        return node.value
+    if isinstance(node, ast.Name):
+        return env.get(node.id)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub, ast.Mult)):
+        a, b = _const_int(node.left, env), _const_int(node.right, env)
+        if a is None or b is None:
+            return None
+        return a + b if isinstance(node.op, ast.Add) else a - b if isinstance(node.op, ast.Sub) else a * b
+    return None
+
+
+def _list_sizes(tree):
+    """Sizes of the fixed-size lists a Python program builds: [0] * 256, [.. for i in range(26)], literals."""
+    env, out = _const_values(tree), []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Mult):
+            for lst, k in ((n.left, n.right), (n.right, n.left)):
+                if isinstance(lst, ast.List):
+                    v = _const_int(k, env)
+                    out.append(len(lst.elts) * v if v else 0)
+        elif isinstance(n, (ast.ListComp, ast.SetComp, ast.DictComp)):
+            out += _range_sizes([n.generators[0].iter], env)
+        elif isinstance(n, (ast.List, ast.Tuple, ast.Set)):
+            out.append(len(n.elts))
+    return [n for n in out if 0 < n <= MAX_TABLE]
+
+
+def _range_sizes(nodes, env):
+    out = []
+    for c in nodes:
+        if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "range":
+            vals = [_const_int(a, env) for a in c.args]
+            if vals and None not in vals and (len(vals) < 3 or vals[2] != 0):
+                out.append(len(range(*vals)))
+    return out
+
+
+def _fixed_bounds(prog):
+    """Loop lengths written in the source (for i < 256, range(26), [0] * 256, int cnt[256])."""
+    if prog.lang == "python":
+        env = _const_values(prog.tree)
+        out = _list_sizes(prog.tree) + _range_sizes([n.iter for n in ast.walk(prog.tree) if isinstance(n, ast.For)], env)
+    else:
+        src = re.sub(r"/\*.*?\*/|//[^\n]*", " ", prog.source, flags=re.S)
+        out = [int(x) for x in re.findall(r"\[\s*(\d{1,6})\s*\]", src)]
+        out += [int(x) for x in re.findall(r"#\s*define\s+\w+\s+\(?(\d{1,6})\)?\s*$", src, flags=re.M)]
+        for head in re.findall(r"\b(?:for|while)\s*\(([^{}\n]*)", src):
+            out += [int(x) for x in re.findall(r"[<>]=?\s*(\d{1,6})\b", head)]
+    return [n for n in out if 0 < n <= 5000]
+
+
+def _text_literals(prog):
+    """The characters and strings a program mentions."""
+    if prog.lang == "python":
+        docs = {id(n.body[0].value) for n in ast.walk(prog.tree) if isinstance(n, (ast.FunctionDef, ast.Module))
+                and n.body and isinstance(n.body[0], ast.Expr)}
+        return [n.value for n in ast.walk(prog.tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                and id(n) not in docs]
+    return [m.group(1) for m in re.finditer(r"'([^'\\\n])'", prog.source)]
 
 
 def _string_literals(prog):

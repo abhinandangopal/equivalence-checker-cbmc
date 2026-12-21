@@ -45,9 +45,17 @@ def _c_driver(sig):
     args = []
     for cp in sig.cparams:
         i = cp.input_index
+        if cp.role in ("out", "outlen"):
+            args.append("o" if cp.role == "out" else "&on")
+            continue
         args.append(f"({cp.ctype})n{i}" if cp.role == "len" else f"v{i}")
     call = f"{sig.symbol}({', '.join(args)})"
-    if sig.ret_cat is None:
+    if sig.ret_cat == "array":       # results through pointers, collected by a wrapper
+        fmt = "%.17g" if sig.ret_elem_cat == "float" else "%lld"
+        L.append(f"        {sig.ret_ctype} o[64]; long long on = 0; {call};")
+        L.append(f'        fprintf(res, "RETS"); for (int k = 0; k < on; k++) fprintf(res, " {fmt}", o[k]); '
+                 'fprintf(res, "\\n");')
+    elif sig.ret_cat is None:
         L.append(f"        {call};")
         L.append('        fprintf(res, "RET none\\n");')
     elif sig.ret_cat == "float":
@@ -122,6 +130,8 @@ class CSide:
                 continue
             if parts[0] == "RET":
                 cur = {"ret": None if parts[1] == "none" else _num(parts[1]), "arrays": [], "error": None}
+            elif parts[0] == "RETS":
+                cur = {"ret": [_num(x) for x in parts[1:]], "arrays": [], "error": None}
             elif parts[0] == "ARR" and cur is not None:
                 cur["arrays"].append([_num(x) for x in parts[1:]])
             elif parts[0] == "END" and cur is not None:
@@ -168,6 +178,13 @@ class PySide:
             v = case[cp.input_index]
             if cp.role == "len":
                 args.append(len(v))
+            elif cp.role == "rows":
+                args.append(len(v))
+            elif cp.role == "cols":
+                args.append(len(v[0]))
+            elif cp.role == "matrix":
+                num = float if self.sig.inputs[cp.input_index].cat == "float" else int
+                args.append([[num(x) for x in row] for row in v])
             elif cp.role == "array":
                 inp = self.sig.inputs[cp.input_index]
                 if inp.kind == "string":

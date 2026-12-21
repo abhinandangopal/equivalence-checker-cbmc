@@ -16,6 +16,15 @@ ASSIGN_RE = re.compile(r"^\s{2}(?P<var>[A-Za-z_][\w$]*)(?P<idx>(?:\[\d+l*\])*)=(
 DATA_MODEL = "--LLP64" if os.name == "nt" else "--LP64"
 
 
+def case_command(files, lo, hi):
+    """Check the values lo..hi one by one (harness_values.c). Loops end by themselves when the value is known."""
+    size = str(min(1024, max(64, hi + 8)))
+    return ["cbmc", "--gcc", DATA_MODEL, "harness_values.c", *files[1:], "--function", "main", "--unwind", "5000",
+            "-D", f"CASE_LO=({lo})", "-D", f"CASE_HI=({hi})", "-D", "EQUIV_KNOWN_VALUES", "-D", "PY_MAXLIST=" + size, "-D", "RETMAX=" + size,
+            "--max-field-sensitivity-array-size", "1024",
+            "--unwinding-assertions", "--no-standard-checks", "--object-bits", "16", "--trace"]
+
+
 def cbmc_command(files, unwind, unwindset=None, split=None):
     cmd = ["cbmc", "--gcc", DATA_MODEL, *files, "--function", "main", "--unwind", str(unwind)]
     if split:
@@ -129,6 +138,21 @@ def to_number(v):
         return True
     if v in ("FALSE", "false"):
         return False
+    if len(v) >= 3 and v[0] == "'" and v[-1] == "'":
+        # CBMC prints a char as a C character constant: 'G', '\n', '\0', '\377'. A C char is signed here.
+        body = v[1:-1]
+        simple = {"n": 10, "t": 9, "r": 13, "a": 7, "b": 8, "f": 12, "v": 11, "\\": 92, "'": 39, '"': 34, "?": 63}
+        if len(body) == 1:
+            code = ord(body)
+        elif body[0] == "\\" and body[1:] in simple:
+            code = simple[body[1:]]
+        elif re.fullmatch(r"\\[0-7]{1,3}", body):
+            code = int(body[1:], 8)
+        elif re.fullmatch(r"\\x[0-9a-fA-F]+", body):
+            code = int(body[2:], 16)
+        else:
+            return v
+        return code - 256 if 128 <= code < 256 else code
     v2 = re.sub(r"(ll|l|u|ul|ull|f)$", "", v, flags=re.I)
     try:
         return int(v2)
@@ -326,7 +350,7 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
     for i in list(procs):
         stop(i)
     if outcome == "found":
-        keep = [found] + [i for i in sorted(done) if i != found and not is_hunt(i)]
+        keep = [found]
     elif outcome in ("whole", "memory"):
         keep = [0]
     else:
@@ -352,6 +376,70 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
                            ("a part" if found is not None and is_part(found) else "the whole run"),
                            "whole": "the whole run", "parts": f"all {P} parts",
                            "timeout": "-", "memory": "-"}[outcome]}
+
+
+def run_values(workdir, files, ranges, timeout_s, var):
+    """Check a function of one number value by value, several ranges of values at the same time.
+
+    -> {"found": run result with a difference or None, "overflow": (value, run result) or None,
+        "proved": [(lo, hi), ...], "run": a run result for the ranges that were proved}"""
+    exe = which("cbmc")
+    t0 = time.time()
+    free = free_memory_gb()
+    low = free is not None and free < 4.0
+    slots = 1 if low else max(1, min((os.cpu_count() or 2) // 2, int((free or 4) - 1.5)))
+    cap_gb = max(0.5, free - 0.4) if low else None
+    queue, procs, proved, texts = list(ranges), {}, [], []
+    found, overflow, count, cmd = None, None, 0, None
+
+    def result(rc, text, cmd):
+        return {"cmd": cmd, "returncode": rc, "output": text, "timeout": False, "out_of_memory": False,
+                "seconds": time.time() - t0, "parts": max(1, count), "decided_by": "every value on its own"}
+
+    while exe and (queue or procs) and found is None and time.time() - t0 < timeout_s:
+        while queue and len(procs) < slots:
+            lo, hi = queue.pop(0)
+            cmd = case_command(files, lo, hi)
+            out = open(os.path.join(workdir, f"cbmc_values{count}.txt"), "w", encoding="utf-8", errors="replace")
+            procs[(lo, hi)] = (subprocess.Popen([exe] + cmd[1:], cwd=workdir, stdout=out, stderr=subprocess.STDOUT,
+                                                env=tool_env(), preexec_fn=_memory_cap(cap_gb)), out, cmd)
+            count += 1
+        for key in list(procs):
+            if key not in procs:        # stopped just now, because smaller numbers already outgrow the model
+                continue
+            proc, out, cmd = procs[key]
+            if proc.poll() is None:
+                continue
+            procs.pop(key)
+            out.close()
+            text = open(out.name, encoding="utf-8", errors="replace").read()
+            bad = [x for x in parse_results(text) if x["status"] == "FAILURE" and x["kind"] != "reach"]
+            if proc.returncode == 0 or (proc.returncode == 10 and not bad):
+                proved.append(key)
+                texts.append((key, text, cmd))
+            elif any(x["kind"] == "equivalence" for x in bad):
+                found = result(10, text, cmd)
+                break
+            elif any(x["kind"] == "pyoverflow" for x in bad):
+                x = next(x for x in bad if x["kind"] == "pyoverflow")
+                v = to_number(trace_values(trace_for(text, x["id"])).get(var, "?"))
+                if isinstance(v, int) and key[0] <= v <= key[1] and (overflow is None or abs(v) < abs(overflow[0])):
+                    overflow = (v, result(10, text, cmd))
+                    if v > 0:       # larger numbers outgrow the model too; check the ones below
+                        queue = [(a, min(b, v - 1)) for a, b in queue if a < v]
+                        for k in [k for k in procs if k[0] >= v]:
+                            procs[k][0].kill()
+                            procs[k][0].wait()
+                            procs.pop(k)[1].close()
+                        if key[0] < v:
+                            queue.insert(0, (key[0], v - 1))
+        time.sleep(0.1)
+    for proc, out, _ in procs.values():
+        proc.kill()
+        proc.wait()
+        out.close()
+    run_ = result(0, "\n".join(t for _, t, _ in texts), texts[0][2]) if texts else None
+    return {"found": found, "overflow": overflow, "proved": sorted(proved), "run": run_}
 
 
 LOOP_RE = re.compile(r"^Loop (\S+):", re.M)

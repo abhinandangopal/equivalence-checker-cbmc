@@ -173,13 +173,26 @@ around it and a suggestion for how to rewrite it.
 | programs C vs Python | `programs/sort_input.c` / `programs/sort_input.py` | YES (bubble sort vs `list.sort()`) |
 | programs C vs Python | `programs/swap.c` / `programs/swap.py` | YES (`%.2lf` vs `%.2f`) |
 | C vs Python | `programs/stars.c` / `programs/stars.py` | YES on [-100, 100] (a function that prints; narrowed automatically to stay inside the output limit) |
+| C vs Python | `pairs/transpose.c` / `pairs/transpose.py` | YES for matrices of 1 to 3 rows and columns |
+| C vs Python | `pairs/transpose.c` / `pairs/transpose_wrong.py` | NO |
+| C vs Python | `pairs/normalize_index.c` / `pairs/normalize_index.py` | NO (`%` with negative numbers) |
+| C vs Python | `pairs/mod_pow.c` / `pairs/mod_pow.py` | NO (negative numbers) |
+| C vs Python | `pairs/ext_gcd.c` / `pairs/ext_gcd.py` | NO (negative numbers) |
+| C vs Python | `pairs/fib_memo.c` / `pairs/fib_memo.py` | NO (the C `int` overflows) |
+| C vs Python | `pairs/anagram.c` / `pairs/anagram.py` | YES for texts made of four characters (all characters take too long) |
+| C vs Python | `pairs/anagram.c` / `pairs/anagram_wrong.py` | NO |
 
 ## Limits worth knowing
 
 * Text input is short (8 characters by default) and has no tabs or non-ASCII characters. `main(argc, argv)`,
   files and command-line arguments are not supported.
 * Supported C parameter types: integers, `char`, `bool`, `float`/`double`, 1-D arrays/pointers of those, and
-  `char *` strings. No structs or pointer-to-pointer.
+  `char *` strings, `int *x` used to return a result, and 2-D arrays (`int m[n][n]`, `int m[][3]`, `int **m`)
+  whose sizes are given by other parameters. No structs.
+* Matrices are checked with 1 to 3 rows and columns, all rows of the same length.
+* Division by zero in C counts as a crash. It matches Python's `ZeroDivisionError`.
+* If a text function is too hard with every character, only texts made of four characters are checked. The answer
+  says so.
 * CBMC on Windows cannot parse the MinGW system headers, so `equiv/equiv_prelude.h` stands in for them: exact
   models of `abs`, `floor`, `ceil`, `round`, `ctype.h` (`isdigit`, `toupper`, ...), `string.h` (`strlen`,
   `strcmp`, `strcpy`, ...), `malloc`, `memset`, and uninterpreted-function models of `sqrt`, `pow`, `exp`, `log`,

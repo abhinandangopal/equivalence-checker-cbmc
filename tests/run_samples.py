@@ -1,8 +1,11 @@
 """Run every sample pair through the full pipeline and print the verdicts.
 
-    python tests/run_samples.py
+    python tests/run_samples.py              all of them
+    python tests/run_samples.py digit        only titles that contain "digit"
+    python tests/run_samples.py 2/3          the second third (to run three at the same time)
 """
 import os
+import re
 import sys
 import time
 
@@ -15,8 +18,9 @@ from equiv.samples import SAMPLES, read, funcs      # noqa: E402
 def main():
     ok = True
     only = sys.argv[1] if len(sys.argv) > 1 else ""      # optional: run only titles containing this text
-    for title, fa, fb, func, expected in SAMPLES:
-        if only not in title:
+    part = re.fullmatch(r"(\d+)/(\d+)", only)
+    for k, (title, fa, fb, func, expected) in enumerate(SAMPLES):
+        if part and k % int(part.group(2)) != int(part.group(1)) - 1 or not part and only not in title:
             continue
         t0 = time.time()
         pa = pipeline.load_program("A", os.path.basename(fa), read(fa))
@@ -31,7 +35,7 @@ def main():
         good = r.answer == exp
         ok &= good
         print(f"[{'PASS' if good else 'FAIL'}] {title}: {r.answer} ({r.verdict}, {r.method}) "
-              f"expected {expected}  [{time.time() - t0:.1f}s]")
+              f"expected {expected}  [{time.time() - t0:.1f}s]", flush=True)
         print(f"        {r.headline}")
         if r.cex:
             print(f"        {r.cex['rows'][-1]}")

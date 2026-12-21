@@ -88,6 +88,22 @@ SAMPLES = [
      "main|__script__", "YES"),
     ("C vs Python: a function that prints n stars, putchar vs \"*\" * n", "programs/stars.c", "programs/stars.py",
      "stars", "YES"),
+    ("Pairs C vs Python: matrix transpose in place, int m[n][n] vs list of lists", "pairs/transpose.c",
+     "pairs/transpose.py", "transpose", "YES"),
+    ("Pairs C vs Python: matrix transpose that swaps every cell twice", "pairs/transpose.c",
+     "pairs/transpose_wrong.py", "transpose", "NO"),
+    ("Pairs C vs Python: i % n with any sign (n = 0 fails in both)", "pairs/normalize_index.c",
+     "pairs/normalize_index.py", "normalize_index", "NO"),
+    ("Pairs C vs Python: modular power (differs for negative numbers)", "pairs/mod_pow.c", "pairs/mod_pow.py",
+     "mod_pow", "NO"),
+    ("Pairs C vs Python: extended gcd, results through pointers vs a tuple", "pairs/ext_gcd.c",
+     "pairs/ext_gcd.py", "ext_gcd", "NO"),
+    ("Pairs C vs Python: Fibonacci with a memo (C int overflows)", "pairs/fib_memo.c", "pairs/fib_memo.py",
+     "fib", "NO"),
+    ("Pairs C vs Python: anagram check with a count table", "pairs/anagram.c", "pairs/anagram.py",
+     "is_anagram", "YES"),
+    ("Pairs C vs Python: anagram check with a mistake", "pairs/anagram.c", "pairs/anagram_wrong.py",
+     "is_anagram", "NO"),
 ]
 
 

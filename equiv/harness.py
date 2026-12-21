@@ -14,6 +14,7 @@ If CBMC proves the assertions for every possible input, the functions are
 equivalent (within the input range and length bounds); if not, CBMC returns a
 counterexample: concrete inputs on which they differ.
 """
+from . import matrix_pair
 from .model import Input
 
 PY_TYPES = ("long long", "double", "_Bool")
@@ -68,6 +69,8 @@ def match_inputs(sa, sb):
     for i, (a, b) in enumerate(zip(sa.inputs, sb.inputs)):
         if not _kinds_ok(a, b):
             probs.append(f"input {i + 1}: '{a.name}' is a {a.kind} in A but '{b.name}' is a {b.kind} in B")
+    if matrix_pair.is_matrix_pair(sa, sb):
+        return probs or matrix_pair.problems(sa, sb)
     ra, rb = sa.ret_cat, sb.ret_cat
     if "array" in (ra, rb):
         other = sb if ra == "array" else sa
@@ -246,22 +249,25 @@ def generate_program(sa, sb, maxtok=6, outmax=48, int_range=None, strict=False, 
     return "\n".join(L + body) + "\n"
 
 
-def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=None):
+def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=None, alphabet=None):
     """Return the harness C source and a description of the variables.
 
     io: None, or {"maxtok", "outmax", "strict"} when one of the programs reads input or prints."""
+    if matrix_pair.is_matrix_pair(sa, sb):
+        return matrix_pair.generate(sa, sb, int_range, compare_arrays, maxlist, harness_type), []
     L = []
     L.append("/* Equivalence harness (generated). CBMC checks main() below. */")
     L.append('#include "equiv_prelude.h"')
     L.append(f"#define MAXN {maxn}      /* largest array / string length considered */")
-    L.append(f"#define RETMAX {maxlist}   /* capacity of a list returned by Python */")
+    L.append(f"#ifndef RETMAX\n#define RETMAX {maxlist}   /* capacity of a list returned by Python */\n#endif")
     L.append("")
     L.append("/* the two functions being compared */")
     L.append(sa.prototype + ";")
     L.append(sb.prototype + ";")
     for sig in (sa, sb):
         if sig.exc_symbol:
-            L.append(f"int {sig.exc_symbol}(void);   /* exception raised by the Python function (0 = none) */")
+            L.append(f"int {sig.exc_symbol}(void);   /* " + ("exception raised by the Python function (0 = none) */"
+                     if sig.lang == "python" else "1 if the C function divided by zero (it crashes there) */"))
     L.append("")
     if not io:
         L.append("int equiv_cap_hit;   /* only used by programs that read input */")
@@ -305,7 +311,8 @@ def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=
             body.append(f"    /* input {i + 1}: {a.name} (string of length 0..MAXN) */")
             body.append(f"    char {name}[MAXN + 1];")
             for k in range(maxn + 1):
-                body.append(f"    {name}[{k}] = nondet_char();")
+                body.append(f"    {name}[{k}] = " + ("equiv_pick(nondet_char());" if alphabet else
+                                                       "(char)(nondet_char() & 127);"))
                 body += restrict(f"{name}[{k}]")
             decls.add("char nondet_char(void);")
             body.append(f"    int {name}_len = nondet_int();")
@@ -375,7 +382,8 @@ def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=
 
     exc = any(sig.exc_symbol for sig in (sa, sb))
     if exc:
-        body.append("    /* Python exceptions are part of the result: both must raise the same one, or neither */")
+        body.append("    /* failing is part of the result: both must raise the same exception, or neither "
+                    "(a C division by zero = ZeroDivisionError) */")
         for side, sig in (("A", sa), ("B", sb)):
             body.append(f"    int exc_{side} = {sig.exc_symbol + '()' if sig.exc_symbol else '0'};")
         if io:
@@ -450,6 +458,11 @@ def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=
     L.append("/* CBMC: an undefined nondet_* function returns an arbitrary value */")
     L += sorted(decls)
     L.append("")
+    if alphabet:        # four characters
+        a, b, c, d = (ord(x) for x in alphabet)
+        L.append(f"/* only the characters {alphabet!r} */")
+        L.append(f"static char equiv_pick(char k) {{ k = k & 3; return k == 0 ? {a} : k == 1 ? {b} : k == 2 ? {c} : {d}; }}")
+        L.append("")
     L.append("int main(void)")
     L.append("{")
     L += body
@@ -465,11 +478,35 @@ def _chunks(lo, hi, n):
     return [(bounds[k], bounds[k + 1] - 1) for k in range(n) if bounds[k] <= bounds[k + 1] - 1]
 
 
+def one_number(sa, sb, io, program):
+    """(C variable, C type, category) when the only input is one whole number or character, else None."""
+    if program or io or len(sa.inputs) != 1 or sa.inputs[0].kind != "scalar":
+        return None
+    ct, cat, _ = harness_type(sa.inputs[0], sb.inputs[0])
+    return (f"in0_{sa.inputs[0].name}", ct, cat) if cat in ("int", "char") else None
+
+
+def by_value(src, var, ctype):
+    """The same harness, but the programs run once for every value from CASE_LO to CASE_HI.
+
+    With a known value CBMC works out loops and recursion exactly, so this is a proof for these values."""
+    start = src.index("#ifdef EQUIV_SPLIT")
+    main = src.index("int main(void)\n")
+    end = src.rindex("    return 0;")
+    head, body, rest = src[main:start], src[start:end], src[end:]
+    return (src[:main] + f"static void equiv_one({ctype} {var})\n{{\n" + body + "}\n\n" + head +
+            f"    __CPROVER_assume({var} >= CASE_LO && {var} <= CASE_HI);\n"
+            f"    for (int k = CASE_LO; k <= CASE_HI; k++)\n"
+            f"        if ({var} == k) {{ equiv_one(({ctype})k); return 0; }}\n" + rest)
+
+
 def split_parts(sa, sb, int_range, maxn, io, program, nparts=16):
     """Conditions that divide the inputs into parts checked at the same time (together they cover all inputs).
 
     Splits on the first two numbers the programs get: scalar inputs, array lengths, or the first numbers of
     the standard input."""
+    if not program and matrix_pair.is_matrix_pair(sa, sb):
+        return []
     cands = []      # (C expression, lo, hi)
     lo, hi = int_range if int_range else (None, None)
     if not program:
@@ -520,6 +557,11 @@ def small_inputs(sa, sb, int_range, maxn, io, program, bound):
             name = f"in{i}_{a.name}"
             if a.kind == "scalar":
                 exprs.append(name)
+            elif a.kind == "matrix":
+                exprs += [f"{name}[{r * matrix_pair.STRIDE + c}]" for r in range(matrix_pair.MAX_SIDE)
+                          for c in range(matrix_pair.MAX_SIDE)]
+            elif matrix_pair.is_matrix_pair(sa, sb):
+                exprs += [f"{name}[{k}]" for k in range(matrix_pair.MAX_SIDE)]
             elif not is_stringy(a, b):
                 exprs += [f"{name}[{k}]" for k in range(maxn)]
     if io or program:
