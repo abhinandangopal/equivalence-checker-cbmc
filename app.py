@@ -2,13 +2,30 @@
 
 Run with:   streamlit run app.py
 """
+import glob
 import os
+import sys
 
 import pandas as pd
 import streamlit as st
 
-from equiv import config, pipeline
-from equiv.samples import SAMPLES, read, funcs
+
+def _forget_old_code():
+    """After an update on the server the old equiv modules are still loaded: drop them, so the new ones are used."""
+    files = glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), "equiv", "*.py"))
+    stamp = sorted((f, os.path.getmtime(f)) for f in files)
+    old = sys.modules.get("equiv")
+    if old is not None and getattr(old, "loaded_files", None) != stamp:
+        for name in [m for m in sys.modules if m == "equiv" or m.startswith("equiv.")]:
+            del sys.modules[name]
+    return stamp
+
+
+_stamp = _forget_old_code()
+import equiv  # noqa: E402
+equiv.loaded_files = _stamp
+from equiv import config, pipeline  # noqa: E402
+from equiv.samples import SAMPLES, read, funcs  # noqa: E402
 
 
 @st.cache_resource(show_spinner="Setting up CBMC on the server (first start only, about a minute)...")
