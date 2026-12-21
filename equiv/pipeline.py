@@ -713,9 +713,11 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         hunts = [c for c in (harness.small_inputs(sa, sb, rng, s.maxn, io_cfg, program, b) for b in (3, 30)) if c]
         # recursion starts shallow (each level of a function that calls itself twice doubles the work)
         unwindset.update({f: REC_START for f in rec_funcs})
+        products = matrix_pair.is_matrix_pair(sa, sb) and any(
+            "EQUIV_PRODUCT(" in open(os.path.join(R.workdir, f), encoding="utf-8").read() for f in ("progA.c", "progB.c"))
         while True:
             run = cbmc_runner.run_portfolio(R.workdir, files, base, range_deadline - time.time(), unwindset,
-                                            parts, hunts, SINGLE_SLICE)
+                                            parts, hunts, SINGLE_SLICE, products)
             props = cbmc_runner.parse_results(run["output"])
             unw_f = [x for x in props if x["kind"] == "unwind" and x["status"] == "FAILURE"]
             # a counterexample found with loops not yet fully unwound is still a real run of both programs,

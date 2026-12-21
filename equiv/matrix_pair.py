@@ -204,15 +204,50 @@ class _FixedRows(c_ast.NodeVisitor):
         self.generic_visit(node)
 
 
-def fixed_rows(source, nodes):
-    """The C text with a fixed row length for arrays such as int m[n][n]; None when there are none.
+class _Products(c_ast.NodeVisitor):
+    """x * y -> EQUIV_PRODUCT(x, y) for whole numbers, inside functions (see equiv_prelude.h)."""
+    def __init__(self, is_int):
+        self.is_int, self.changed = is_int, False
+
+    def visit_ArrayDecl(self, node):
+        self.visit(node.type)           # sizes stay as they are
+
+    def product(self, x, y):
+        self.changed = True
+        return c_ast.FuncCall(c_ast.ID("EQUIV_PRODUCT"), c_ast.ExprList([x, y]))
+
+    def generic_visit(self, node):
+        for name in node.__slots__:
+            v = getattr(node, name, None) if name not in ("coord", "__weakref__") else None
+            if isinstance(v, c_ast.Node):
+                self.visit(v)
+                setattr(node, name, self.swap(v))
+            elif isinstance(v, list):
+                for x in v:
+                    if isinstance(x, c_ast.Node):
+                        self.visit(x)
+                setattr(node, name, [self.swap(x) if isinstance(x, c_ast.Node) else x for x in v])
+
+    def swap(self, e):
+        if isinstance(e, c_ast.BinaryOp) and e.op == "*" and not isinstance(e.left, c_ast.Constant) and \
+                not isinstance(e.right, c_ast.Constant) and self.is_int(e):
+            return self.product(e.left, e.right)
+        return e
+
+
+def fixed_rows(source, nodes, is_int):
+    """The C text with a fixed row length for arrays such as int m[n][n]; None when no function has a matrix.
 
     Changes the parsed program: call it on a copy."""
     v = _FixedRows()
     for n in nodes:
         v.visit(n)
-    if not v.changed:
+    if not v.changed and not any(isinstance(n, c_ast.FuncDef) and has_matrix(n) for n in nodes):
         return None
+    products = _Products(is_int)
+    for n in nodes:
+        if isinstance(n, c_ast.FuncDef):
+            products.visit(n.body)
     gen = c_generator.CGenerator()
     includes = [ln for ln in source.splitlines() if ln.lstrip().startswith("#include")]
     body = [gen.visit(n) + ("" if isinstance(n, c_ast.FuncDef) else ";") for n in nodes]

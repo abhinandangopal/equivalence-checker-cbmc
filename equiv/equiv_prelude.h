@@ -38,6 +38,26 @@ typedef unsigned long long uintmax_t;
 #define false 0
 
 #define NULL ((void *)0)
+
+/* Products in programs with matrices. Normally EQUIV_PRODUCT(x, y) is just x * y.
+ *
+ * With EQUIV_SHARED_PRODUCTS (an extra, faster CBMC run) the product is some unknown number P(x, y), the same in
+ * both programs, about which only a few true facts are known. What holds for every such P also holds for the real
+ * product, so a proof is a proof; a failure in that run means nothing and is ignored. */
+#ifdef EQUIV_SHARED_PRODUCTS
+long long __CPROVER_uninterpreted_product(long long, long long);
+static long long equiv_product(long long x, long long y)
+{
+    __CPROVER_assert(x > -2000000000LL && x < 2000000000LL && y > -2000000000LL && y < 2000000000LL,
+                     "equivalence: products stay inside 64 bits");
+    long long p = __CPROVER_uninterpreted_product(x, y);
+    __CPROVER_assume(!(x >= -1000 && x <= 1000 && y >= -1000 && y <= 1000) || (p >= -1000000LL && p <= 1000000LL));
+    return p;
+}
+#define EQUIV_PRODUCT(x, y) ((__typeof__((x) * (y)))equiv_product((x), (y)))
+#else
+#define EQUIV_PRODUCT(x, y) ((x) * (y))
+#endif
 #define EXIT_SUCCESS 0
 #define EXIT_FAILURE 1
 

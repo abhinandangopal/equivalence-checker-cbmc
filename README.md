@@ -175,6 +175,8 @@ around it and a suggestion for how to rewrite it.
 | C vs Python | `programs/stars.c` / `programs/stars.py` | YES on [-100, 100] (a function that prints; narrowed automatically to stay inside the output limit) |
 | C vs Python | `pairs/transpose.c` / `pairs/transpose.py` | YES for matrices of 1 to 3 rows and columns |
 | C vs Python | `pairs/transpose.c` / `pairs/transpose_wrong.py` | NO |
+| C vs Python | `pairs/matmul.c` / `pairs/matmul.py` | YES for matrices of 1 to 3 rows and columns |
+| C vs Python | `pairs/matmul.c` / `pairs/matmul_wrong.py` | NO |
 | C vs Python | `pairs/normalize_index.c` / `pairs/normalize_index.py` | NO (`%` with negative numbers) |
 | C vs Python | `pairs/mod_pow.c` / `pairs/mod_pow.py` | NO (negative numbers) |
 | C vs Python | `pairs/ext_gcd.c` / `pairs/ext_gcd.py` | NO (negative numbers) |

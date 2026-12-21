@@ -259,7 +259,8 @@ class _IntTypes:
         if isinstance(e, c_ast.StructRef):
             return self.is_int(e.field)
         if isinstance(e, c_ast.FuncCall):
-            return self.is_int(e.name) or (isinstance(e.name, c_ast.ID) and e.name.name in ("abs", "labs", "strlen"))
+            return self.is_int(e.name) or (isinstance(e.name, c_ast.ID) and
+                                           e.name.name in ("abs", "labs", "strlen", "EQUIV_PRODUCT"))
         if isinstance(e, c_ast.Cast):
             return self._kind(e.to_type) == "int"
         if isinstance(e, c_ast.UnaryOp):
@@ -472,7 +473,8 @@ def build_tu(src, filename, prefix, ast, side=0, typedefs=None, div_zero=False):
     mapping = {n: prefix + n for n in defined_names(ast, filename)}
     marked = False
     tree = copy.deepcopy(ast)
-    fixed = matrix_pair.fixed_rows(src, _file_nodes(tree, filename))
+    types = _IntTypes(_file_nodes(ast, filename), typedefs or {})
+    fixed = matrix_pair.fixed_rows(src, _file_nodes(tree, filename), types.is_int)
     if fixed is not None:
         src, ast = fixed, tree
     if div_zero:

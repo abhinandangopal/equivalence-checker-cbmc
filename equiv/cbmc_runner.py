@@ -233,13 +233,19 @@ def process_memory_gb(pid):
     return None
 
 
-def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=(), split_after=8.0):
+PRODUCTS = 10000        # number of the extra run with EQUIV_SHARED_PRODUCTS
+
+
+def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=(), split_after=8.0,
+                  products=False):
     """Check all inputs with one CBMC run, and use the other CPU cores to get the answer sooner.
 
     * the whole run starts at once, with `hunts` next to it: the same check on small inputs only (a subset,
       so a difference found there is real, but finishing proves nothing);
     * if the whole run is not done after `split_after` seconds, the hunts stop and `parts` start: conditions
       that together cover every input, each checked by its own CBMC run.
+    * with `products`, one more run treats x * y as an unknown number that is the same in both programs
+      (EQUIV_PRODUCT in equiv_prelude.h): if everything holds there it holds, otherwise that run is ignored.
     The answer comes from whichever settles first: a difference found by any run, the whole run finishing,
     or every part finishing (a property holds if it holds in every part)."""
     exe = which("cbmc")
@@ -255,7 +261,7 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
     conds = ["1"] + parts + hunts
     P = len(parts)
     is_part = lambda i: 1 <= i <= P
-    is_hunt = lambda i: i > P
+    is_hunt = lambda i: P < i < PRODUCTS
     free = free_memory_gb()
     slots = max(2, int((free - 1.5) / 1.0)) if free is not None else 1 + max(P, len(hunts))
     low_memory = free is not None and free < 4.0
@@ -267,14 +273,16 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
     procs, done = {}, {}
 
     def start(i):
-        cmd = cbmc_command(files, unwind, unwindset, None if i == 0 else conds[i])
+        cmd = cbmc_command(files, unwind, unwindset, None if i in (0, PRODUCTS) else conds[i])
+        if i == PRODUCTS:
+            cmd += ["-D", "EQUIV_SHARED_PRODUCTS"]
         out = open(os.path.join(workdir, f"cbmc_run{i}.txt"), "w", encoding="utf-8", errors="replace")
         try:
             # the helper runs get a lower priority, so they never slow the whole run down much
-            flags = subprocess.BELOW_NORMAL_PRIORITY_CLASS if (i > 0 and os.name == "nt") else 0
+            flags = subprocess.BELOW_NORMAL_PRIORITY_CLASS if (i not in (0, PRODUCTS) and os.name == "nt") else 0
             proc = subprocess.Popen([exe] + cmd[1:], cwd=workdir, stdout=out, stderr=subprocess.STDOUT,
                                     env=tool_env(), creationflags=flags,
-                                    preexec_fn=_memory_cap(cap_gb if i == 0 else None))
+                                    preexec_fn=_memory_cap(cap_gb if i in (0, PRODUCTS) else None))
         except OSError:
             out.close()
             return False
@@ -287,8 +295,8 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
         proc.wait()
         out.close()
 
-    queue = [0] + [P + 1 + k for k in range(len(hunts))]
-    split = False
+    queue = ([PRODUCTS] if products else []) + [0] + [P + 1 + k for k in range(len(hunts))]
+    split = shared = False
     found, outcome = None, None
     while True:
         while queue and len(procs) < slots:
@@ -302,6 +310,12 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
             procs.pop(i)
             out.close()
             text = open(out.name, encoding="utf-8", errors="replace").read()
+            if i == PRODUCTS:
+                if proc.returncode == 0:
+                    done[0] = (0, text)
+                    shared = True
+                    break
+                continue
             done[i] = (proc.returncode, text)
             if proc.returncode == 10 and any(x["status"] == "FAILURE" and x["kind"] in ("equivalence", "pyoverflow")
                                              for x in parse_results(text)):
@@ -374,7 +388,8 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
             "seconds": time.time() - t0, "parts": (P if split else 1),
             "decided_by": {"found": "small inputs" if found is not None and is_hunt(found) else
                            ("a part" if found is not None and is_part(found) else "the whole run"),
-                           "whole": "the whole run", "parts": f"all {P} parts",
+                           "whole": "the run with shared products" if shared else "the whole run",
+                           "parts": f"all {P} parts",
                            "timeout": "-", "memory": "-"}[outcome]}
 
 

@@ -2070,6 +2070,9 @@ class FuncTranslator(MatrixMixin):
         if type(op) in BINOPS:
             if isinstance(op, (ast.LShift, ast.RShift, ast.BitAnd, ast.BitOr, ast.BitXor)) and "float" in (ta, tb):
                 raise Unsupported("bit operations on floats", node)
+            if isinstance(op, ast.Mult) and "float" not in (ta, tb) and any(is_mat(t) for t in self.env.values()) \
+                    and not isinstance(left, ast.Constant) and not isinstance(right, ast.Constant):
+                return f"EQUIV_PRODUCT({a}, {b})"           # a * b, see equiv_prelude.h
             return f"({a} {BINOPS[type(op)]} {b})"
         raise Unsupported(f"operator {type(op).__name__} is not supported", node)
 
