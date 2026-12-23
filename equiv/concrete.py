@@ -297,7 +297,12 @@ def _result_array(r, sig):
     if sig.ret_cat == "array":
         return r.get("ret")
     arrs = r.get("arrays") or []
-    return arrs[0] if arrs else None
+    if not arrs:
+        return None
+    first = next((i for i in sig.inputs if i.kind in ("array", "string")), None)
+    if first is not None and first.kind == "string" and sig.lang == "c" and 0 in arrs[0]:
+        return arrs[0][:arrs[0].index(0)]      # a C string ends at its first '\0'
+    return arrs[0]
 
 
 def _num_eq(a, b):

@@ -19,6 +19,7 @@ from typing import List, Optional
 # Names of an integer parameter that, when it directly follows an array
 # parameter, is treated as that array's length: f(int *a, int n), f(xs, n).
 LEN_NAMES = {"n", "len", "length", "size", "count", "num", "sz", "cnt", "len_", "length_"}
+EXTRA_LEN = set()       # more names read as the length of the array before them (set for one signature)
 
 # ... and the number of rows / columns when it follows a matrix: f(int **m, int rows, int cols)
 DIM_NAMES = LEN_NAMES | {"m", "r", "c", "rows", "cols", "row", "col", "nrows", "ncols", "h", "w", "height", "width",
@@ -65,6 +66,7 @@ class Signature:
     exit_symbol: Optional[str] = None                     # Python only: int f(void) giving the sys.exit() code
     outs: List[str] = field(default_factory=list)         # C only: pointer parameters returned as extra results
     program: bool = False                                 # a whole program (C main / Python script)
+    wrapper: str = ""                                     # C only: code of a wrapper that `symbol` names
 
     def describe(self):
         def one(i):
@@ -124,7 +126,7 @@ def inputs_from_params(params):
             nxt = params[i + 1] if i + 1 < len(params) else None
             binds = (
                 nxt is not None and not nxt[2] and cat_of_ctype(nxt[1]) == "int"
-                and (nxt[0].lower() in LEN_NAMES or nxt[0].lower() in
+                and (nxt[0].lower() in LEN_NAMES or nxt[0] in EXTRA_LEN or nxt[0].lower() in
                      {f"{name}_len", f"n_{name}", f"{name}_size", f"len_{name}", f"n{name}", f"{name}n", f"{name}_n",
                       f"len{name}", f"{name}len", f"size_{name}", f"{name}_count", f"num_{name}", f"{name}size"})
             )

@@ -130,6 +130,13 @@ def signature(fd, symbol, type_info, resolve, error):
             p[4] = [w if not isinstance(x, str) else x for x, w in zip(p[4], want)]
         used |= set(sizes)
         i = max(j, i + 1)
+    # int topo(int n, const int adj[n][n], int *order): a 1-D array with no size of its own has the one size
+    # the function uses (order holds n numbers)
+    named = [x for x in used if isinstance(x, str)]
+    if len(named) == 1:
+        for p in params:
+            if p[1] == "array" and p[4] == [None]:
+                p[4] = [named[0]]
     inputs, cparams, proto = [], [], []
     for name, kind, ctype, layout, labels in params:
         if kind == "scalar":
@@ -334,7 +341,9 @@ def graph_parts(sa, sb, int_range):
     least = smallest(sa, sb)
     nums = graph_scalars(sa, sb, int_range)
     lo, hi = int_range
-    vals = [(lo, min(hi, 0))] + [(v, v) for v in range(max(lo, 1), hi + 1)] if nums else [None]
+    # one value per run, the numbers up to 0 too: a C array int dist[n] needs a known n (CBMC cannot
+    # handle an array of unknown size there)
+    vals = [(v, v) for v in range(lo, hi + 1)] if nums else [None]
     most = largest(sa, sb)
     dims = [[(d, d) for d in range(least.get(n, 1), most[n] + 1)] for n in names]
     out = []
@@ -496,6 +505,7 @@ def generate(sa, sb, int_range, compare_arrays, maxlist, harness_type):
         results[side] = role
     for side, s in (("A", sa), ("B", sb)):
         S.append(f"    int exc_{side} = {s.exc_symbol + '()' if s.exc_symbol else '0'};")
+    S.append("#ifdef EQUIV_NO_UB\n    __CPROVER_assume(exc_A != 90 && exc_B != 90);\n#endif")
     S.append('    __CPROVER_assert(exc_A == exc_B, "equivalence: both raise the same exception (or neither does)");')
     S.append("    if (exc_A != 0 || exc_B != 0) return;")
     S += outside
@@ -643,7 +653,7 @@ def _lit(v, cat):
     return f"{int(v)}LL"
 
 
-def run_c(sig, source, case, dims, workdir, label, error):
+def run_c(sig, source, case, dims, workdir, label, error, timeout=30):
     """Run the real C function on one case. -> {"ret", "result", "inputs", "error"}"""
     size = lambda x: x if isinstance(x, int) else dims[x]
     L = ["#include <stdio.h>", source, "int main(int argc, char **argv)", "{", '    FILE *res = fopen(argv[1], "w");']
@@ -704,9 +714,9 @@ def run_c(sig, source, case, dims, workdir, label, error):
     if os.path.exists(out):
         os.remove(out)
     try:
-        p = subprocess.run([exe, out], capture_output=True, text=True, timeout=30, env=tool_env())
+        p = subprocess.run([exe, out], capture_output=True, text=True, timeout=timeout, env=tool_env())
     except subprocess.TimeoutExpired:
-        raise error(f"program {label} did not finish within 30 s (infinite loop?)")
+        raise error(f"program {label} did not finish within {timeout} s (infinite loop?)")
     r = {"ret": None, "result": None, "inputs": [], "error": None}
     if p.returncode != 0:
         r["error"] = f"crashed (exit code {p.returncode})"

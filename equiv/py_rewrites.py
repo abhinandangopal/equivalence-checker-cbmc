@@ -18,6 +18,87 @@ import ast
 import copy
 
 N = 0
+HELPER = "py_helper_"
+# small functions in plain Python for library calls that need a loop; added to the file when used
+HELPERS = {
+    "bit_length": """def py_helper_bit_length(x: int) -> int:
+    n = -x if x < 0 else x
+    c = 0
+    while n > 0:
+        n >>= 1
+        c += 1
+    return c
+""",
+    "bit_count": """def py_helper_bit_count(x: int) -> int:
+    n = -x if x < 0 else x
+    c = 0
+    while n > 0:
+        c += n & 1
+        n >>= 1
+    return c
+""",
+    "comb": """def py_helper_comb(n: int, k: int) -> int:
+    if n < 0 or k < 0:
+        raise ValueError("must be a non-negative integer")
+    if k > n:
+        return 0
+    if k > n - k:
+        k = n - k
+    r = 1
+    for i in range(k):
+        r = r * (n - i) // (i + 1)
+    return r
+""",
+    "perm": """def py_helper_perm(n: int, k: int) -> int:
+    if n < 0 or k < 0:
+        raise ValueError("must be a non-negative integer")
+    if k > n:
+        return 0
+    r = 1
+    for i in range(k):
+        r = r * (n - i)
+    return r
+""",
+    "isclose": """def py_helper_isclose(a: float, b: float, rel_tol: float, abs_tol: float) -> bool:
+    if rel_tol < 0.0 or abs_tol < 0.0:
+        raise ValueError("tolerances must be non-negative")
+    if a == b:
+        return True
+    if math.isinf(a) or math.isinf(b):
+        return False
+    diff = abs(b - a)
+    return diff <= abs(rel_tol * b) or diff <= abs(rel_tol * a) or diff <= abs_tol
+""",
+    "reduce_xor": """def py_helper_reduce_xor(xs: list[int], start: int) -> int:
+    r = start
+    for x in xs:
+        r = r ^ x
+    return r
+""",
+    "reduce_or": """def py_helper_reduce_or(xs: list[int], start: int) -> int:
+    r = start
+    for x in xs:
+        r = r | x
+    return r
+""",
+    "reduce_and": """def py_helper_reduce_and(xs: list[int], start: int) -> int:
+    r = start
+    for x in xs:
+        r = r & x
+    return r
+""",
+    "reduce_mul": """def py_helper_reduce_mul(xs: list[int], start: int) -> int:
+    r = start
+    for x in xs:
+        r = r * x
+    return r
+""",
+}
+STRING_CONSTS = {"ascii_lowercase": "abcdefghijklmnopqrstuvwxyz", "ascii_uppercase": "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+                 "ascii_letters": "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", "digits": "0123456789",
+                 "hexdigits": "0123456789abcdefABCDEF", "octdigits": "01234567"}
+REDUCE_OPS = {"xor": "reduce_xor", "or_": "reduce_or", "and_": "reduce_and", "mul": "reduce_mul",
+              "add": None}
 
 
 def _name(n, ctx=ast.Load):
@@ -57,10 +138,52 @@ def _at_or(seq, i, fill):
 
 
 class Rewrites(ast.NodeTransformer):
+    def __init__(self):
+        self.used = []
+
+    def helper(self, name, args, node):
+        if name not in self.used:
+            self.used.append(name)
+        return ast.copy_location(_call(HELPER + name, *args), node)
+
+    def visit_Attribute(self, node):
+        self.generic_visit(node)
+        # string.ascii_lowercase, string.digits, ...
+        if isinstance(node.value, ast.Name) and node.value.id == "string" and node.attr in STRING_CONSTS:
+            return ast.copy_location(ast.Constant(STRING_CONSTS[node.attr]), node)
+        return node
+
     def visit_Call(self, node):
         self.generic_visit(node)
         f = node.func
         a = node.args
+        kw = {k.arg: k.value for k in node.keywords}
+        # x.bit_length(), x.bit_count(), bin(x).count("1")
+        if isinstance(f, ast.Attribute) and f.attr in ("bit_length", "bit_count") and not a and not kw:
+            return self.helper(f.attr, [f.value], node)
+        if isinstance(f, ast.Attribute) and f.attr == "count" and len(a) == 1 and isinstance(a[0], ast.Constant) \
+                and a[0].value == "1" and _is_call(f.value, "bin") and len(f.value.args) == 1:
+            return self.helper("bit_count", [f.value.args[0]], node)
+        # math.radians / math.degrees / math.comb / math.perm / math.isclose
+        if isinstance(f, ast.Attribute) and isinstance(f.value, ast.Name) and f.value.id == "math":
+            if f.attr in ("radians", "degrees") and len(a) == 1:
+                k = ast.BinOp(ast.Attribute(_name("math"), "pi", ast.Load()), ast.Div(), ast.Constant(180.0)) \
+                    if f.attr == "radians" else \
+                    ast.BinOp(ast.Constant(180.0), ast.Div(), ast.Attribute(_name("math"), "pi", ast.Load()))
+                return ast.copy_location(ast.BinOp(a[0], ast.Mult(), k), node)
+            if f.attr in ("comb", "perm") and len(a) == 2:
+                return self.helper(f.attr, a, node)
+            if f.attr == "isclose" and len(a) == 2:
+                return self.helper("isclose", [a[0], a[1], kw.get("rel_tol", ast.Constant(1e-09)),
+                                               kw.get("abs_tol", ast.Constant(0.0))], node)
+        # reduce(xor, xs, start) / reduce(operator.xor, xs, start)
+        if _is_call(node, "reduce") and len(a) in (2, 3):
+            op = a[0].attr if isinstance(a[0], ast.Attribute) else a[0].id if isinstance(a[0], ast.Name) else None
+            if op in REDUCE_OPS:
+                if op == "add":
+                    return ast.copy_location(_call("sum", a[1], *a[2:]), node)
+                if len(a) == 3:
+                    return self.helper(REDUCE_OPS[op], [a[1], a[2]], node)
         # list(accumulate(xs))
         if _is_call(node, "list") and len(a) == 1 and _is_call(a[0], "accumulate") and len(a[0].args) == 1 \
                 and not a[0].keywords:
@@ -168,4 +291,11 @@ class Rewrites(ast.NodeTransformer):
 
 
 def rewrite(tree):
-    return ast.fix_missing_locations(Rewrites().visit(tree))
+    r = Rewrites()
+    tree = r.visit(tree)
+    for name in r.used:
+        tree.body.append(ast.parse(HELPERS[name]).body[0])
+    if "isclose" in r.used and not any(isinstance(s, ast.Import) and any(n.name == "math" for n in s.names)
+                                       for s in tree.body):
+        tree.body.insert(0, ast.parse("import math").body[0])
+    return ast.fix_missing_locations(tree)

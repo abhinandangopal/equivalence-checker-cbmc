@@ -22,6 +22,7 @@ How the translation works (see also docs/python_to_c.md):
 """
 import ast
 import copy
+import math
 import os
 import re
 import zlib
@@ -122,7 +123,8 @@ def suggest(msg):
 EXC_CODES = {"ZeroDivisionError": 1, "IndexError": 2, "KeyError": 3, "ValueError": 4, "AssertionError": 5,
              "TypeError": 6, "RecursionError": 7, "OverflowError": 8, "returned None": 9, "Exception": 10,
              "RuntimeError": 11, "ArithmeticError": 12, "LookupError": 13, "NotImplementedError": 14,
-             "EOFError": 15, "SystemExit": 16, "AttributeError": 17}
+             "EOFError": 15, "SystemExit": 16, "AttributeError": 17,
+             "an access outside an array (C undefined behaviour)": 90}
 EXC_NAMES = {v: k for k, v in EXC_CODES.items()}
 EXC_PARENTS = {"ArithmeticError": {"ZeroDivisionError", "OverflowError"},
                "LookupError": {"IndexError", "KeyError"}}
@@ -353,7 +355,7 @@ def list_functions(tree):
         out.append({"name": SCRIPT, "line": first.lineno, "node": None,
                     "signature": "whole program (reads standard input, prints output)"})
     for f in tree.body:
-        if isinstance(f, ast.FunctionDef):
+        if isinstance(f, ast.FunctionDef) and not f.name.startswith(py_rewrites.HELPER):
             params = []
             for a in f.args.args:
                 params.append(f"{a.arg}: {ast.unparse(a.annotation)}" if a.annotation else a.arg)
@@ -526,6 +528,13 @@ static long long py_pow(long long b, long long e) {
     return r;
 }
 /* float // : floor of the quotient */
+static double py_fmod_py(double a, double b) {    /* Python's % on floats: the sign of b */
+    if (b == 0) { PY_RAISE(1); return 0; }
+    double r = fmod(a, b);
+    if (r != 0 && ((b < 0) != (r < 0))) r += b;
+    else if (r == 0) r = (b < 0) ? -0.0 : 0.0;
+    return r;
+}
 static double py_ffloordiv(double a, double b) {
     if (b == 0) { PY_RAISE(1); return 0; }
     return floor(a / b);
@@ -737,6 +746,7 @@ static double py_mlog10(double x) { if (x <= 0) { PY_RAISE(4); return 0; } retur
 static double py_mlog2(double x) { if (x <= 0) { PY_RAISE(4); return 0; } return log2(x); }
 /* str methods on ASCII character codes (Python semantics) */
 static _Bool py_isdigit(long long c) { return c >= '0' && c <= '9'; }
+static _Bool py_isascii(long long c) { return c >= 0 && c < 128; }
 static _Bool py_isupper(long long c) { return c >= 'A' && c <= 'Z'; }
 static _Bool py_islower(long long c) { return c >= 'a' && c <= 'z'; }
 static _Bool py_isalpha(long long c) { return py_isupper(c) || py_islower(c); }
@@ -817,7 +827,7 @@ static long long py_atoi(const long long *s, long long n)
 BINOPS = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.BitAnd: "&", ast.BitOr: "|", ast.BitXor: "^",
           ast.LShift: "<<", ast.RShift: ">>"}
 CMPOPS = {ast.Eq: "==", ast.NotEq: "!=", ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">", ast.GtE: ">="}
-CHAR_PRED = {"isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower"}
+CHAR_PRED = {"isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "isascii"}
 
 
 def const_eval(node, consts):
@@ -1414,8 +1424,7 @@ def local_lists(fdef, ptypes):
                     out.setdefault(t.id, False)
         if tgt is not None and tgt in ptypes:
             out[tgt] = out.get(tgt, False) or grows
-    return {k: v for k, v in out.items() if k in ptypes and v is not None and is_list(ptypes[k])
-            and not is_str(ptypes[k])}
+    return {k: v for k, v in out.items() if k in ptypes and v is not None and is_list(ptypes[k])}
 
 
 def field_decls(n, t):
@@ -1743,9 +1752,9 @@ class FuncTranslator(MatrixMixin):
             r = join(r, t, node)
         if r is None:
             return ""
-        if is_list(r) or is_dict(r) or is_obj(r) or r == "char" and what != "str":
-            if r == "char":
-                raise Unsupported(f"{what}s of strings are not supported", node)
+        if r == "char":
+            return "char"       # ("-", "+"): one-character strings, kept like the characters of a str
+        if is_list(r) or is_dict(r) or is_obj(r):
             raise Unsupported(f"nested {what}s ({what}s of lists/dicts/objects) are not supported", node)
         return "int" if r == "bool" else r
 
@@ -2247,7 +2256,19 @@ class FuncTranslator(MatrixMixin):
             raise Unsupported("f-strings are only supported inside print()", e)
         raise Unsupported(f"expression '{ast.unparse(e)}' is not supported", e)
 
+    def _num_const(self, e):
+        if isinstance(e, ast.Constant) and type(e.value) in (int, float):
+            return e.value
+        if isinstance(e, ast.Attribute) and isinstance(e.value, ast.Name) and \
+                e.value.id in self.mt.math_modules and e.attr in MATH_CONST:
+            return MATH_CONST[e.attr]
+        return None
+
     def binop(self, left, op, right, node):
+        ca, cb = self._num_const(left), self._num_const(right)
+        if isinstance(op, ast.Div) and ca is not None and cb and isinstance(ca / cb, float) and \
+                (isinstance(ca, float) or isinstance(cb, float)) and math.isfinite(ca / cb):
+            return clit(ca / cb)        # math.pi / 180.0: worked out here, as Python does at run time
         a, ta = self.expr(left)
         b, tb = self.expr(right)
         if isinstance(op, ast.Div):
@@ -2258,7 +2279,7 @@ class FuncTranslator(MatrixMixin):
             return f"py_floordiv({a}, {b})"
         if isinstance(op, ast.Mod):
             if "float" in (ta, tb):
-                raise Unsupported("% on floats is not supported", node)
+                return f"py_fmod_py({a}, {b})"
             return f"py_mod({a}, {b})"
         if isinstance(op, ast.Pow):
             if isinstance(right, ast.Constant) and right.value == 0.5:
@@ -2546,7 +2567,7 @@ class FuncTranslator(MatrixMixin):
                     return f"py_{m}({arr}, {arr}__len, {x})"
                 if is_str(recv_t) and m in CHAR_PRED:
                     k = self.new_tmp()
-                    self.pre += [f"_Bool py_p{k} = {arr}__len > 0;",
+                    self.pre += [f"_Bool py_p{k} = {'1' if m == 'isascii' else f'{arr}__len > 0'};",
                                  f"for (long long py_k{k} = 0; py_k{k} < {arr}__len; py_k{k}++) "
                                  f"if (!py_{m}({arr}[py_k{k}])) py_p{k} = 0;"]
                     return f"py_p{k}"
@@ -2645,6 +2666,9 @@ class FuncTranslator(MatrixMixin):
             if is_str(self.typ(e.args[0])):
                 arr = self.list_name(e.args[0], "int()")
                 return f"py_atoi({arr}, {arr}__len)"
+            if self.typ(e.args[0]) == "char" and len(e.args) == 1:     # int("7") of one character of a str
+                a, _ = self.expr(e.args[0])
+                return f"({{ long long py_c1 = ({a}); py_atoi(&py_c1, 1); }})"
             a, ta = self.expr(e.args[0])
             return f"((long long)({a}))"
         if n == "float":

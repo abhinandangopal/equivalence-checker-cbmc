@@ -371,6 +371,19 @@ def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=
             size = "MAXN + 1" if kind == "string" else "MAXN"
             n = maxn + 1 if kind == "string" else maxn
             body.append(f"    /* program {side} gets its own copy of {var} */")
+            if sig.lang == "c" and kind == "array" and lenvar and not io:
+                # with EQUIV_EXACT_LEN exactly as long as the array: a C program that reads past its end is caught
+                # (undefined behaviour). Not by default: CBMC is much slower on an array of unknown size.
+                body.append("#ifdef EQUIV_EXACT_LEN")
+                body.append(f"    {et} *{copy} = malloc(sizeof({et}) * ({lenvar} > 0 ? {lenvar} : 0));")
+                for k in range(n):
+                    body.append(f"    if ({k} < {lenvar}) {copy}[{k}] = ({et}){var}[{k}];")
+                body.append("#else")
+                body.append(f"    {et} {copy}[{size}];")
+                for k in range(n):
+                    body.append(f"    {copy}[{k}] = ({et}){var}[{k}];")
+                body.append("#endif")
+                continue
             body.append(f"    {et} {copy}[{size}];")
             for k in range(n):
                 body.append(f"    {copy}[{k}] = ({et}){var}[{k}];")
@@ -396,6 +409,8 @@ def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=
                     "(a C division by zero = ZeroDivisionError) */")
         for side, sig in (("A", sa), ("B", sb)):
             body.append(f"    int exc_{side} = {sig.exc_symbol + '()' if sig.exc_symbol else '0'};")
+        body.append("#ifdef EQUIV_NO_UB\n    __CPROVER_assume(exc_A != 90 && exc_B != 90);   "
+                    "/* only inputs where no C program goes outside an array */\n#endif")
         if io:
             body += input_used_up(("exc_A", "exc_B"))
         body.append('    __CPROVER_assert(exc_A == exc_B, "equivalence: both raise the same exception (or neither does)");')
@@ -418,6 +433,11 @@ def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=
             if sig.ret_cat == "array":
                 return f"{side}_ret", f"{side}_ret_len", maxlist
             copy, _, var, lenvar, kind = copies[side][0]
+            if kind == "string":        # a C string changed in place ends at its first '\0' now
+                checks.append(f"    long long {copy}_n = 0;")
+                checks.extend(f"    if ({copy}_n == {k} && {copy}[{k}] != 0) {copy}_n = {k + 1};"
+                              for k in range(maxn + 1))
+                return copy, f"{copy}_n", maxn + 1
             return copy, lenvar, (maxn + 1 if kind == "string" else maxn)
         xa, la, na = result("A", sa)
         xb, lb, nb = result("B", sb)

@@ -2,6 +2,7 @@
 import os
 import re
 import subprocess
+import threading
 import time
 
 from .config import tool_env, which
@@ -25,8 +26,12 @@ def case_command(files, lo, hi):
             "--unwinding-assertions", "--no-standard-checks", "--object-bits", "16", "--trace"]
 
 
+EXTRA = threading.local()      # flags added to every CBMC run of the current check (EXTRA.flags)
+
+
 def cbmc_command(files, unwind, unwindset=None, split=None):
     cmd = ["cbmc", "--gcc", DATA_MODEL, *files, "--function", "main", "--unwind", str(unwind)]
+    cmd += list(getattr(EXTRA, "flags", ()))
     if split and split.startswith("-D "):       # a part given by the bounds of the harness' loops
         cmd += split.split()
         if "-D OP_" in split:                   # calls to a class: leave out what the results do not depend on

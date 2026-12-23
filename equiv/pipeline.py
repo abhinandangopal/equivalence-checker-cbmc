@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional
 
 from . import py_classes
-from . import c_frontend, py_frontend, harness, cbmc_runner, concrete, py_defaults, matrix_pair
+from . import c_frontend, py_frontend, harness, cbmc_runner, concrete, py_defaults, matrix_pair, model
 
 
 REC_START = 3      # first recursion depth tried for recursive functions
@@ -101,6 +101,7 @@ class Result:
     errors: List[dict] = field(default_factory=list)   # untranslatable code: file, line, code, reason, fix
     workdir: str = ""
     cached: bool = False                       # read back from the cache (same pair checked before)
+    ub_difference: bool = False                # CBMC's difference came from C going outside an array
 
 
 # ----------------------------------------------------------------------------- loading
@@ -160,18 +161,65 @@ SMALL = 5               # largest number tried when an input is the length of a 
 SINGLE_SLICE = 8        # seconds of the whole CBMC run alone before the inputs are also split across cores
 
 
+def _calls_in(f):
+    """Names of the functions a function calls."""
+    node = f.get("node")
+    if node is None:
+        return set()
+    if isinstance(node, ast.AST):
+        return {c.func.id for c in ast.walk(node) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)}
+    from pycparser import c_ast
+
+    class V(c_ast.NodeVisitor):
+        def __init__(self):
+            self.out = set()
+
+        def visit_FuncCall(self, n):
+            if isinstance(n.name, c_ast.ID):
+                self.out.add(n.name.name)
+            self.generic_visit(n)
+    v = V()
+    v.visit(node)
+    return v.out
+
+
+def _main_functions(prog):
+    """The functions in the order they are likely meant to be compared: the ones no other function calls
+    (not helpers such as swap or a heap's sift-down) and that are not static come first."""
+    funcs = [f for f in prog.functions if f["name"] not in PROGRAM_NAMES]
+    called = {n for f in funcs for n in _calls_in(f) if n != f["name"]}
+    static = lambda f: "static" in (getattr(getattr(f.get("node"), "decl", None), "storage", None) or [])
+    return [f["name"] for f in sorted(funcs, key=lambda f: (f["name"] in called, static(f)))]
+
+
+def _base_name(n):
+    """sum_a / sum_b / sumA / sum_c / sum_p -> sum"""
+    return re.sub(r"(_?(a|b|c|p|py|A|B|C|P|1|2|v1|v2|old|new|fast|slow)|[AB12])$", "", n).lower()
+
+
 def default_function(prog, other=None):
     names = [f["name"] for f in prog.functions]
     plain = [n for n in names if n not in PROGRAM_NAMES]
+    mains = _main_functions(prog) if plain else []
     if other is not None:
         other_plain = [f["name"] for f in other.functions if f["name"] not in PROGRAM_NAMES]
         # a file that is only a program (main / top-level code) is compared as a whole program
         if program_entry(prog) and program_entry(other) and (not plain or not other_plain):
             return program_entry(prog)
-        common = [n for n in plain if n in other_plain]
+        other_mains = _main_functions(other) if other_plain else []
+        roots = lambda ms, p: [n for n in ms if n not in {c for f in p.functions for c in _calls_in(f)
+                                                            if c != f["name"]}]
+        mine, theirs = roots(mains, prog), roots(other_mains, other)
+        common = [n for n in mine if n in theirs]
         if common:
             return common[0]
-    return (plain or names or [None])[0]
+        same = [n for n in mine if _base_name(n) in {_base_name(m) for m in theirs}]
+        if same:
+            return same[0]
+        common = [n for n in plain if n in other_plain]
+        if common and not mine:
+            return common[0]
+    return (mains or plain or names or [None])[0]
 
 
 def show_name(name):
@@ -210,9 +258,28 @@ def _c_side(prog, func, other=None, other_func=None):
     tu, mapping, marked = c_frontend.build_tu(prog.source, f"prog{prog.label}.c", f"prog{prog.label}_", prog.tree,
                                               0 if prog.label == "A" else 1, prog.typedefs, not sig.program)
     gcc_src = c_frontend.build_gcc_source(prog.source, mapping)
+    if sig.wrapper:
+        tu += sig.wrapper
+        gcc_src += "\n#include <stdlib.h>\n" + sig.wrapper
     if other is not None and other.lang == "python" and other_func != py_frontend.SCRIPT and not sig.program:
         # int f(int a, int b, int *x, int *y) next to a Python f(a, b): x and y are results
         extra = len(sig.inputs) - _python_input_count(other, other_func)
+        if extra > 0:
+            # f(const int *coins, int m, ...) next to Python f(coins, ...): the int after an array is its length
+            unbound = [cp.name for k, cp in enumerate(sig.cparams[:-1]) if cp.role == "array"
+                       and not sig.inputs[cp.input_index].has_len and sig.inputs[cp.input_index].kind == "array"
+                       and sig.cparams[k + 1].role == "scalar" and sig.inputs[sig.cparams[k + 1].input_index].cat == "int"]
+            names = [sig.cparams[[c.name for c in sig.cparams].index(u) + 1].name for u in unbound][:extra]
+            if names:
+                model.EXTRA_LEN.update(names)
+                try:
+                    sig2 = c_frontend.c_signature(node, sym, prog.typedefs)
+                finally:
+                    model.EXTRA_LEN.clear()
+                if len(sig2.inputs) - _python_input_count(other, other_func) >= 0:
+                    sig2.uses_io = sig.uses_io
+                    sig = sig2
+                    extra = len(sig.inputs) - _python_input_count(other, other_func)
         if extra > 0 and matrix_pair.is_matrix_pair(sig, sig):
             matrix_pair.drop_outputs(sig, extra)
             extra = 0
@@ -369,6 +436,9 @@ def _real_outcome(r, sig):
         return out
     arrs = r.get("arrays") or []
     if arrs:
+        first = next((i for i in sig.inputs if i.kind in ("array", "string")), None)
+        if first is not None and first.kind == "string":
+            return "changes the string to " + _show_value(concrete._result_array(r, sig) or [], "char", True)
         return "changes the array to " + str(arrs[0])
     return "returns nothing"
 
@@ -387,8 +457,15 @@ def _hangs(R, pa, pb, sa, sb, gcc_srcs, run, unw_f, s):
     except Exception:       # noqa: BLE001 - no trace: nothing to run
         return None
     done = {}
+    mat = matrix_pair.is_matrix_pair(sa, sb)
     for prog, sig, side in ((pa, sa, "A"), (pb, sb, "B")):
         try:
+            if mat and prog.lang == "c":
+                dims = _case_sizes(sa, sb, case)
+                r = matrix_pair.run_c(sig, gcc_srcs[side], case, dims, R.workdir, side, concrete.RunnerError,
+                                      timeout=HANG_SECONDS)
+                done[side] = matrix_pair.outcome(sig, r, case, dims)[1]
+                continue
             r = _make_runner(prog, sig, gcc_srcs.get(side), R.workdir).run([case], timeout=HANG_SECONDS)[0]
             done[side] = _real_outcome(r, sig)
         except concrete.RunnerError as e:
@@ -466,9 +543,9 @@ def check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> Re
                 return R
         except Exception:  # noqa: BLE001 - a broken cache must never break a check
             key = None
-    R = _check(pa, pb, func_a, func_b, s)
-    if R.answer == "YES":
-        R = _check_aliased(pa, pb, func_a, func_b, s, R)
+    R = _check_pair(pa, pb, func_a, func_b, s)
+    if R.answer in ("YES", "?") and func_a == default_function(pa, pb) and func_b == default_function(pb, pa):
+        R = _check_other_pairs(pa, pb, func_a, func_b, s, R)
     # only answers that do not depend on how busy the computer was (not time-outs)
     if key and (R.answer in ("YES", "NO") or R.errors):
         try:
@@ -477,6 +554,102 @@ def check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> Re
                 pickle.dump(R, f)
         except Exception:  # noqa: BLE001
             pass
+    return R
+
+
+def _uses_exact_len(R):
+    """Does the harness of this check have arrays that can be made exactly as long as the input?"""
+    try:
+        with open(os.path.join(R.workdir, "harness.c"), encoding="utf-8") as f:
+            return "EQUIV_EXACT_LEN" in f.read()
+    except (OSError, TypeError):
+        return False
+
+
+def _check_pair(pa, pb, func_a, func_b, s):
+    R = _check(pa, pb, func_a, func_b, s)
+    if R.answer == "NO" and not R.ub_difference and _uses_exact_len(R):
+        # the difference may come from reading past the end of an array (the real run then reads leftover
+        # memory, which can also differ): look again with arrays exactly as long as the inputs
+        cbmc_runner.EXTRA.flags = ["-D", "EQUIV_EXACT_LEN"]
+        try:
+            R2 = _check(pa, pb, func_a, func_b, s)
+        finally:
+            cbmc_runner.EXTRA.flags = []
+        if R2.answer == "NO" or R2.ub_difference:
+            R2.ub_difference = R2.ub_difference or ""
+            R = R2
+    if R.ub_difference:
+        R = _check_without_ub(pa, pb, func_a, func_b, s, R)
+    if R.answer == "YES":
+        R = _check_aliased(pa, pb, func_a, func_b, s, R)
+    return R
+
+
+def other_pairs(pa, pb, func_a, func_b):
+    """The other functions of the two files that go together (seg_query_a / seg_query_b next to seg_build_a /
+    seg_build_b): main functions with the same name, or the same name apart from an _a / _b ending."""
+    def roots(p):
+        called = {c for f in p.functions for c in _calls_in(f) if c != f["name"]}
+        ok = {f["name"] for f in p.functions if f.get("supported", True)}
+        return [n for n in _main_functions(p) if n not in called and n in ok]
+    if pa.class_methods or pb.class_methods or program_entry(pa) or program_entry(pb):
+        return []
+    ra, rb = roots(pa), roots(pb)
+    out = []
+    for n in ra:
+        if n == func_a:
+            continue
+        m = n if n in rb else next((x for x in rb if _base_name(x) == _base_name(n) and x != func_b), None)
+        if m and m != func_b and m not in [y for _, y in out]:
+            out.append((n, m))
+    return out[:4]
+
+
+def _check_other_pairs(pa, pb, func_a, func_b, s, R):
+    """Both files have more functions that go together: they are equivalent only if every pair is."""
+    pairs = other_pairs(pa, pb, func_a, func_b)
+    if not pairs:
+        return R
+    done = [(func_a, func_b, R)]
+    for fa, fb in pairs:
+        try:
+            r = _check_pair(pa, pb, fa, fb, s)
+        except Exception:       # noqa: BLE001 - that pair is left unknown
+            continue
+        done.append((fa, fb, r))
+        if r.answer == "NO":
+            r.headline = (f"{show_name(fa)} and {show_name(fb)} differ (the files have {len(pairs) + 1} pairs of "
+                          f"functions; {show_name(func_a)} / {show_name(func_b)} gave {R.answer}). " + r.headline)
+            return r
+    listing = "; ".join(f"{show_name(a)} / {show_name(b)}: {r.answer}" for a, b, r in done)
+    if all(r.answer == "YES" for _, _, r in done):
+        R.headline = R.headline + f" Every pair of functions in the two files was checked ({listing})."
+        return R
+    unknown = next(r for _, _, r in done if r.answer != "YES")
+    unknown.headline = f"Not every pair of functions could be decided ({listing}). " + unknown.headline
+    return unknown
+
+
+def _check_without_ub(pa, pb, func_a, func_b, s, R):
+    """CBMC's difference was on an input where a C program reads or writes outside an array (undefined
+    behaviour, so the real programs could not show it). Check again with only the inputs where no C program
+    does that."""
+    cbmc_runner.EXTRA.flags = ["-D", "EQUIV_NO_UB", "-D", "EQUIV_EXACT_LEN"]
+    try:
+        R2 = _check(pa, pb, func_a, func_b, s)
+    finally:
+        cbmc_runner.EXTRA.flags = []
+    note = (f"On {R.ub_difference} a C program reads or writes outside an array (undefined behaviour), so those "
+            "inputs are left out: ") if R.ub_difference != "some inputs" else \
+        ("Inputs on which a C program reads or writes outside an array (undefined behaviour) are left out: ")
+    if R2.answer == "NO":
+        R2.headline = note + "on the others the programs still differ. " + R2.headline
+        return R2
+    if R2.answer == "YES":
+        R2.headline = R2.headline + (f" Inputs on which a C program reads or writes outside an array (undefined "
+                                     f"behaviour, for example {R.ub_difference}) are left out.")
+        return R2
     return R
 
 
@@ -1140,8 +1313,24 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
                         intro + " Both real programs were then run on these inputs."
                         f"\n\n* inputs: {case_txt}" + warn,
                         [("counterexample trace (from CBMC)", "text", trace)], table=table))
+        ub_sides = [x for x in "AB" if cbmc_runner.to_number(vals.get(f"exc_{x}", "0")) == c_frontend.OOB_CODE]
+        py_fine = [x for x, p in (("A", pa), ("B", pb)) if p.lang == "python" and
+                   cbmc_runner.to_number(vals.get(f"exc_{x}", "0")) == 0]
+        if ub_sides and py_fine:
+            # C goes outside its array where the Python program gives a value (a[-1] is the last item in
+            # Python): a real difference, not a failure on both sides
+            c_side = ub_sides[0]
+            return _finish(R, "NOT EQUIVALENT", "NO", "CBMC counterexample",
+                           f"On {case_txt} program {c_side} (C) reads or writes outside its array (undefined "
+                           f"behaviour, the real program may return anything or crash), while program {py_fine[0]} "
+                           f"(Python) {(real or {}).get(py_fine[0]) or model.get(py_fine[0])}.", "")
+        if ub_sides and "EQUIV_NO_UB" not in (getattr(cbmc_runner.EXTRA, "flags", None) or []):
+            R.ub_difference = case_txt          # the real run means little there: look for a difference without it
         if confirmed is True:
             extra = " (Python's integers do not overflow, C's do)" if what == "overflow" else ""
+            if ub_sides:
+                extra += (f" (on this input program {' and '.join(ub_sides)} goes outside an array, which is "
+                          "undefined behaviour in C)")
             return _finish(R, "NOT EQUIVALENT", "NO", "CBMC counterexample (confirmed by running both programs)",
                            f"The programs differ on {case_txt}: A {real['A']}, "
                            f"B {real['B']}{extra}.", "")
@@ -1154,6 +1343,8 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
             return _finish(R, "UNKNOWN", "?", "CBMC",
                            "A Python value can grow past 64 bits, and the real programs could not be run to check.",
                            "")
+        if confirmed is not True and any("equiv_oob" in t for t in tus.values()):
+            R.ub_difference = case_txt
         if confirmed is False:
             return _finish(R, "UNKNOWN", "?", "CBMC",
                            f"CBMC reported a difference on {case_txt} that did not happen when the "
@@ -1182,6 +1373,8 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
                            f"On {_fmt_case(sa.inputs, case)} program {side} never stops (it was still running after "
                            f"{HANG_SECONDS} s), while program {other[0]} {other[1]}.", "")
     reasons = []
+    if unw_f and "EQUIV_NO_UB" not in (getattr(cbmc_runner.EXTRA, "flags", None) or []) and any("equiv_oob;" in t for t in tus.values()):
+        R.ub_difference = "some inputs"     # the loop may only run on through memory outside an array: look again
     if unw_f:
         reasons.append(f"some loops/recursion still need more unwinding than the maximum ({cap}) - they may not "
                        "terminate for some inputs, or the maximum is too small")
@@ -1211,8 +1404,12 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         scope += " and " + matrix_pair.size_text(sa, sb)
     exc_note = " (including which exceptions they raise)" if any(
         x.exc_symbol and x.lang == "python" for x in (sa, sb)) else ""
-    if any(x.exc_symbol and x.lang == "c" for x in (sa, sb)):
+    if any(x.exc_symbol and x.lang == "c" and "equiv_div0;" in tus.get(lbl, "") for x, lbl in ((sa, "A"), (sb, "B"))):
         exc_note += " (a division by zero counts as the same failure on both sides)"
+    if len(tus) == 2 and all("equiv_oob;" in t for t in tus.values()):
+        narrow_note = (narrow_note + " " if narrow_note else "") + (
+            "Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same "
+            "failure.")
     st.append(Stage("8. Verdict", "ok", "All equivalence assertions hold and all unwinding assertions pass, so the "
                     "loops were fully explored: this is a proof, not a test." + warn))
     method = "CBMC proof" + (" (four characters only)" if alphabet else " (narrowed input range)" if narrow_note else "")
@@ -1462,7 +1659,19 @@ def _list_sizes(tree):
             out += _range_sizes([n.generators[0].iter], env)
         elif isinstance(n, (ast.List, ast.Tuple, ast.Set)):
             out.append(len(n.elts))
+        elif isinstance(n, ast.Constant) and isinstance(n.value, str) and 8 < len(n.value) <= 64 and \
+                n.value in _used_texts(tree):
+            out.append(len(n.value))        # a str literal such as "abcdefghijklmnopqrstuvwxyz"
     return [n for n in out if 0 < n <= MAX_TABLE]
+
+
+def _used_texts(tree):
+    """str literals that are values (not docstrings or messages of exceptions)."""
+    skip = {id(c) for n in ast.walk(tree) if isinstance(n, (ast.Raise, ast.Assert)) for c in ast.walk(n)}
+    skip |= {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef, ast.Module))
+             and n.body and isinstance(n.body[0], ast.Expr)}
+    return {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+            and id(n) not in skip}
 
 
 def _range_sizes(nodes, env):
