@@ -18,7 +18,7 @@ import subprocess
 from pycparser import c_ast, c_parser
 
 from .config import tool_env, which
-from . import matrix_pair
+from . import matrix_pair, heap_pair
 from .model import CParam, Signature, inputs_from_params, cat_of_ctype, LEN_NAMES, DIM_NAMES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -253,6 +253,12 @@ def c_signature(fd, symbol, typedefs):
     ftype = decl.type
     if decl.name == "main":
         return main_signature(fd, symbol)
+    resolve = lambda t: _resolve(t, typedefs)[1]
+    if heap_pair.has_heap(fd, typedefs, resolve):
+        try:
+            return heap_pair.signature(fd, symbol, typedefs, resolve, lambda t, what: _type_info(t, typedefs, what))
+        except heap_pair.HeapError as e:
+            raise CFrontendError(str(e))
     structs = struct_params(fd, typedefs)
     if structs:
         return struct_signature(fd, symbol, typedefs, structs)
@@ -523,6 +529,12 @@ static void *equiv_chk(void *p, unsigned long long n) { __CPROVER_assume(__CPROV
 static void *equiv_chk(void *p, unsigned long long n) { if (!__CPROVER_r_ok(p, n)) equiv_oob = 1; return p; }
 #endif
 #define EQUIV_CHK(p) ((__typeof__(p))equiv_chk((void *)(p), sizeof(*(p))))
+/* p->x for a plain variable p: no function call, so it also works inside recursion */
+#ifdef EQUIV_NO_UB
+#define EQUIV_CHKP(p) (__CPROVER_assume(__CPROVER_r_ok((p), sizeof(*(p)))), (p))
+#else
+#define EQUIV_CHKP(p) ((__CPROVER_r_ok((p), sizeof(*(p))) || (equiv_oob = 1)), (p))
+#endif
 #ifdef EQUIV_NO_UB
 #define EQUIV_VLA(n) ({ long long equiv_n = (n); __CPROVER_assume(equiv_n >= 0); equiv_n < 1 ? 1 : equiv_n; })
 #else
@@ -537,11 +549,16 @@ def mark_array_accesses(src, ast, filename):
 
     Returns (text, True if anything was wrapped). The places come from the parsed program (line and column of
     each a[i]); if one of them does not match the text (a macro on that line), the text is returned unchanged."""
-    refs, vlas = [], []
+    refs, vlas, arrows = [], [], []
 
     class V(c_ast.NodeVisitor):
         def visit_ArrayRef(self, n):
             refs.append(n)
+            self.generic_visit(n)
+
+        def visit_StructRef(self, n):
+            if n.type == "->" and isinstance(n.name, c_ast.ID):
+                arrows.append(n.name)       # p->x: p must point to a whole struct (not NULL, not freed)
             self.generic_visit(n)
 
         def visit_Decl(self, n):
@@ -554,7 +571,7 @@ def mark_array_accesses(src, ast, filename):
     for e in _file_nodes(ast, filename):
         if isinstance(e, c_ast.FuncDef):
             V().visit(e.body)
-    if not refs and not vlas:
+    if not refs and not vlas and not arrows:
         return src, False
     lines = src.split("\n")
     starts = [0]
@@ -649,6 +666,13 @@ def mark_array_accesses(src, ast, filename):
             return src, False
         inserts.append((b, "(*EQUIV_CHK(&", e - b))
         inserts.append((e, "))", e - b))
+    for idn in arrows:
+        b = pos(idn.coord)
+        if b is None or plain[b:b + len(idn.name)] != idn.name or not re.match(r"\s*->", plain[b + len(idn.name):]):
+            continue        # moved by a macro on the line: leave this one unchecked
+        e = b + len(idn.name)
+        inserts.append((b, "EQUIV_CHKP(", e - b))
+        inserts.append((e, ")", e - b))
     for d in vlas:
         f = first(d)
         s = pos(f.coord) if f is not None else None

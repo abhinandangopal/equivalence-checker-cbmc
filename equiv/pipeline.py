@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import List, Optional
 
 from . import py_classes
-from . import c_frontend, py_frontend, harness, cbmc_runner, concrete, py_defaults, matrix_pair, model
+from . import c_frontend, py_frontend, harness, cbmc_runner, concrete, py_defaults, matrix_pair, model, heap_pair, conditions
 
 
 REC_START = 3      # first recursion depth tried for recursive functions
@@ -62,6 +62,8 @@ class Settings:
     strict_ws: bool = False             # compare trailing spaces and blank lines at the end too
     input_ref: str = "both"
     use_cache: bool = True              # reuse a YES/NO already proved for the same pair and settings
+    tree_keys_only: bool = False        # binary trees: compare only the keys in order, not the shape
+    condition: str = ""                 # input condition typed by the user, e.g. "sorted(a) and n >= 0"
     parallel: int = 0                   # CBMC processes for a hard check (0 = one per CPU core, at most 16)             # which inputs count: "both", "A", "B" read them completely, or "none"
 
     def unwind_cap(self, rng=None):
@@ -427,6 +429,8 @@ def _cex_from_trace(vals, sa, sb, maxn):
 def _real_outcome(r, sig):
     if r.get("error"):
         return f"raises {r['exc']}" if r.get("exc") else r["error"]
+    if getattr(sig, "heap", None) and sig.ret_cat == "array":
+        return heap_pair.result_text(sig.heap, r.get("ret") or [])
     if sig.ret_cat == "array":
         return "returns " + _show_value(r.get("ret") or [], sig.ret_elem_cat, sig.ret_is_str)
     if sig.ret_cat is not None:
@@ -495,6 +499,11 @@ def _merged_inputs(sa, sb):
 
 
 def _fmt_case(inputs, case):
+    info = next((getattr(i, "heap", None) for i in inputs if getattr(i, "heap", None)), None)
+    if info:        # linked nodes: written as nested braces
+        shown = [v if i.name == "shape" or (i.name[:1] == "h" and i.name[1:2].isdigit())
+                 else _show_value(v, i.cat, i.kind == "string") for i, v in zip(inputs, case)]
+        return heap_pair.case_text(info, [i.name for i in inputs], shown)
     return ", ".join(f"{i.name}={_show_value(v, i.cat, i.kind == 'string')}" for i, v in zip(inputs, case))
 
 
@@ -544,7 +553,11 @@ def check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> Re
         except Exception:  # noqa: BLE001 - a broken cache must never break a check
             key = None
     R = _check_pair(pa, pb, func_a, func_b, s)
-    if R.answer in ("YES", "?") and func_a == default_function(pa, pb) and func_b == default_function(pb, pa):
+    if R.answer == "NO" and getattr(R, "tree_pair", False) and not s.tree_keys_only:
+        R.headline += (" (The trees are compared node by node, shape included. If only the keys matter, turn on "
+                       "'Trees: compare only the keys in order' in the sidebar.)")
+    if R.answer in ("YES", "?") and func_a == default_function(pa, pb) and func_b == default_function(pb, pa) \
+            and not s.condition.strip():        # a condition is written for the chosen functions only
         R = _check_other_pairs(pa, pb, func_a, func_b, s, R)
     # only answers that do not depend on how busy the computer was (not time-outs)
     if key and (R.answer in ("YES", "NO") or R.errors):
@@ -567,7 +580,12 @@ def _uses_exact_len(R):
 
 
 def _check_pair(pa, pb, func_a, func_b, s):
-    R = _check(pa, pb, func_a, func_b, s)
+    try:
+        R = _check(pa, pb, func_a, func_b, s)
+    except conditions.ConditionError as e:
+        R = Result()
+        R.stages.append(Stage("Input condition", "error", f"The input condition `{s.condition}` cannot be used: {e}."))
+        return _finish(R, "ERROR", "?", "", "The input condition cannot be used.", str(e))
     if R.answer == "NO" and not R.ub_difference and _uses_exact_len(R):
         # the difference may come from reading past the end of an array (the real run then reads leftover
         # memory, which can also differ): look again with arrays exactly as long as the inputs
@@ -754,6 +772,17 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
     except c_frontend.CFrontendError as e:
         st.append(Stage("3. Function signatures", "error", f"Cannot build a harness for this C function: {e}"))
         return _finish(R, "ERROR", "?", "", "The selected C function's signature is not supported.", str(e))
+    for lbl, sg in sigs.items():
+        if getattr(sg, "heap", None) and sg.heap["keys_mode"]:
+            R.tree_pair = True
+            if s.tree_keys_only:
+                sg.heap["keys_only"] = True
+                tus[lbl] = tus[lbl].replace("/* EQUIV_KEYS_MODE */", "#define EQUIV_KEYS_ONLY", 1)
+                gcc_srcs[lbl] = gcc_srcs[lbl].replace("/* EQUIV_KEYS_MODE */", "#define EQUIV_KEYS_ONLY", 1)
+    if s.condition.strip():
+        for lbl, sg in sigs.items():
+            if getattr(sg, "heap", None):
+                tus[lbl] = heap_pair.add_condition(sg, s.condition, tus[lbl])
 
     if not any(fn == py_frontend.SCRIPT for fn in (func_a, func_b)):
         full_a, full_b = func_a, func_b
@@ -763,6 +792,7 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
     untranslatable = {}
     io_any = any(c_frontend.uses_io(p.source) if p.lang == "c" else py_frontend.uses_io(p.tree) for p in (pa, pb))
     maxlist = max(s.maxlist, s.maxtok) if io_any else s.maxlist
+    maxlist = max([maxlist] + [getattr(sg, "ser_len", 0) for sg in sigs.values()])   # linked nodes written out
     text_io = io_any and any(reads_text(p) for p in (pa, pb))
     if text_io:
         maxlist = max(maxlist, s.maxch + 1)      # a line of text fits in a Python list
@@ -894,6 +924,13 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
             for x in sa.inputs + sb.inputs:     # calls to a class: which method each call goes to
                 if getattr(x, "max_rows", None):
                     x.ops = len(pa.class_methods)
+    heap = next((sg.heap for sg in (sa, sb) if getattr(sg, "heap", None)), None)
+    if heap and s.auto_narrow and not io_any:
+        # linked nodes: small numbers are enough to make every shape of up to `pool` nodes (they are also the
+        # node numbers), and the keys in them can still be in any order
+        ranges = [r for r in ranges if r[1] - r[0] <= 200] or ranges[-1:]
+        ranges = [tuple(max(-GRAPH_SMALL, min(GRAPH_SMALL, x)) for x in s.int_range or (-GRAPH_SMALL, GRAPH_SMALL))]
+        can_shrink = False
     # text inputs: if any character at all takes too long, all texts made of four characters are checked
     alphabet = None
     letters = ""
@@ -928,7 +965,7 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         if any(x.inputs[0].unsigned for x in (sa, sb)) and (both_c or all(x.inputs[0].unsigned for x in (sa, sb))):
             lo = max(lo, 0)
         hsrc, _ = harness.generate(sa, sb, s.maxn, vrange if one[2] == "int" else ranges[0], s.compare_arrays, maxlist,
-                                   io_cfg)
+                                   io_cfg, condition=s.condition)
         with open(os.path.join(R.workdir, "harness_values.c"), "w", encoding="utf-8") as f:
             f.write(harness.by_value(hsrc, one[0], one[1]))
         steps = [-20, 21, 41, 51, 61, 81, 101, 151, 301, 501, 751, 1001]     # small values first: the quickest
@@ -965,7 +1002,7 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         if settled and run["returncode"] == 0 and one[2] == "int" and rng:
             # proved for the range: a quick run with every value (INT_MIN, ...); a difference there counts only
             # if the real programs show it too
-            hall, _ = harness.generate(sa, sb, s.maxn, None, s.compare_arrays, maxlist, io_cfg)
+            hall, _ = harness.generate(sa, sb, s.maxn, None, s.compare_arrays, maxlist, io_cfg, condition=s.condition)
             with open(os.path.join(R.workdir, "harness_all.c"), "w", encoding="utf-8") as f:
                 f.write(hall)
             er = cbmc_runner.run(R.workdir, ["harness_all.c"] + files[1:], 66, min(20, 0.15 * s.timeout),
@@ -1005,7 +1042,7 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
                                             used_maxch if text_io else 0)
         else:
             alphabet = letters if letters and ri == len(ranges) - 1 else None
-            hsrc, _ = harness.generate(sa, sb, s.maxn, rng, s.compare_arrays, maxlist, io_cfg, alphabet)
+            hsrc, _ = harness.generate(sa, sb, s.maxn, rng, s.compare_arrays, maxlist, io_cfg, alphabet, s.condition)
         with open(os.path.join(R.workdir, "harness.c"), "w", encoding="utf-8") as f:
             f.write(hsrc)
         last = ri == len(ranges) - 1
@@ -1031,6 +1068,10 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
             if pa.class_methods and pa.class_methods == pb.class_methods:
                 parts = matrix_pair.class_parts(sa, sb, len(pa.class_methods), rng)
             base = max(s.unwind, GRAPH_SMALL + 5)
+        if heap and not io_any:
+            # one CBMC run for each shape of the linked nodes: the links are then known, only numbers vary
+            k = next(i for i, x in enumerate(sa.inputs) if x.name == "shape")
+            parts = [f"-D EQUIV_SHAPE={j} -D EQUIV_SPLIT=(in{k}_shape=={j})" for j in range(heap["shapes"])]
         unwindset = {}
         if model_bound > base:
             # the loops of the models (printf, scanf, Python helpers) get the bound they need from the start;
@@ -1050,7 +1091,7 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
             "EQUIV_PRODUCT(" in open(os.path.join(R.workdir, f), encoding="utf-8").read() for f in ("progA.c", "progB.c"))
         while True:
             run = cbmc_runner.run_portfolio(R.workdir, files, base, range_deadline - time.time(), unwindset,
-                                            parts, hunts, SINGLE_SLICE, products, parts_only=graph)
+                                            parts, hunts, SINGLE_SLICE, products, parts_only=graph or bool(heap))
             if run.get("edge_output"):
                 # the range is proved, and the run with every value found a difference: it counts only if
                 # the real programs show it too (else it is C undefined behaviour, such as an overflow)
@@ -1168,6 +1209,16 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
                        f"{max(matrix_pair.largest(sa, sb).values())} calls is checked, with numbers from {used[0]} "
                        f"to {used[1]} (the object is made with each of these numbers too), one CBMC run for each "
                        f"number of calls. Longer sequences are not covered.")
+    elif heap and used != s.int_range:
+        if heap["pool"] == 1:
+            narrow_note = (f"The input is a {heap['struct']} struct: every value of its fields from {used[0]} to "
+                           f"{used[1]} is checked (a buffer inside it holds up to {heap_pair.BUF} numbers). After "
+                           f"the call, the whole struct is compared field by field.")
+        else:
+            narrow_note = (f"The inputs are linked nodes ({heap['struct']}): every structure of up to {heap['pool']} "
+                           f"nodes (lists and trees, no shared nodes, {heap['shapes']} shapes, one CBMC run each) is "
+                           f"checked, with numbers from {used[0]} to {used[1]} in them. After the call, everything "
+                           f"reachable from the pointers is compared node by node. Larger structures are not covered.")
     elif graph and used != s.int_range:
         narrow_note = (f"The inputs look like a graph (a number and a list of pairs), so every small case is checked: "
                        f"numbers from {used[0]} to {used[1]} (also as node numbers in the pairs) and lists of 0 to "
@@ -1402,6 +1453,8 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
                  i.kind in ("array", "string") for i in sa.inputs) and not matrix_pair.is_matrix_pair(sa, sb) else "")
     if matrix_pair.is_matrix_pair(sa, sb):
         scope += " and " + matrix_pair.size_text(sa, sb)
+    if s.condition.strip():
+        scope += f" for which the condition `{s.condition.strip()}` holds"
     exc_note = " (including which exceptions they raise)" if any(
         x.exc_symbol and x.lang == "python" for x in (sa, sb)) else ""
     if any(x.exc_symbol and x.lang == "c" and "equiv_div0;" in tus.get(lbl, "") for x, lbl in ((sa, "A"), (sb, "B"))):

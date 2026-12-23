@@ -190,7 +190,16 @@ around it and a suggestion for how to rewrite it.
   files and command-line arguments are not supported.
 * Supported C parameter types: integers, `char`, `bool`, `float`/`double`, 1-D arrays/pointers of those, and
   `char *` strings, `int *x` used to return a result, and 2-D arrays (`int m[n][n]`, `int m[][3]`, `int **m`)
-  whose sizes are given by other parameters. No structs.
+  whose sizes are given by other parameters, structs of numbers (rows such as edges), and pointers to struct
+  nodes (linked lists, binary trees, tries, a queue struct with a buffer).
+* Linked nodes: every list of up to 6 nodes and every tree of up to 4 nodes is checked, one CBMC run per shape,
+  with small numbers in them. After the call, everything reachable from the pointers is compared node by node
+  (or, with "Trees: compare only the keys in order", only the keys of a binary tree). Shared nodes and cycles
+  in the input are not made.
+* Input conditions: the "Input condition" box takes a Python-style expression over the parameter names, such
+  as `sorted(a) and n >= 0`, `has_majority(a)`, `all(x > 0 for x in a)` or, for linked nodes, `bst(root)` and
+  `sorted(head)`. Only inputs where it holds are checked, and a YES says so. The accuracy on the labelled test
+  pairs, with and without conditions, is in `docs/accuracy_report.md`.
 * Matrices are checked with 1 to 3 rows and columns, all rows of the same length.
 * Division by zero in C counts as a crash. It matches Python's `ZeroDivisionError`.
 * If a text function is too hard with every character, only texts made of four characters are checked. The answer

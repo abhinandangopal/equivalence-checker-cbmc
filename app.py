@@ -56,6 +56,10 @@ with st.sidebar:
     auto_narrow = st.checkbox("Narrow the range automatically if CBMC runs out of time", True,
                               help="Retries with a 10x smaller input range, so you still get a proof (for the smaller "
                                    "range) instead of UNKNOWN. The answer says which range was proved.")
+    tree_keys = st.checkbox("Trees: compare only the keys in order", False,
+                            help="Off: two binary trees are equal only if they have the same shape and keys. On: "
+                                 "only the keys, read left to right, are compared (two different but valid "
+                                 "search trees with the same keys count as equal).")
     timeout = st.number_input("CBMC time budget (seconds)", 10, 7200, 300,
                               help="Total time for all CBMC runs of one check.")
     compare_arrays = st.checkbox("Also compare arrays after the call", True,
@@ -95,7 +99,8 @@ with st.sidebar:
 settings = pipeline.Settings(unwind=int(unwind), maxn=int(maxn),
                              int_range=(int(lo), int(hi)) if restrict else None,
                              timeout=int(timeout), compare_arrays=compare_arrays, auto_narrow=auto_narrow,
-                             maxtok=int(maxtok), maxch=int(maxch), outmax=int(outmax), strict_ws=strict_ws, input_ref=input_ref)
+                             maxtok=int(maxtok), maxch=int(maxch), outmax=int(outmax), strict_ws=strict_ws, input_ref=input_ref,
+                             tree_keys_only=tree_keys)
 
 # ----------------------------------------------------------------------------- header
 st.title("Program Equivalence Checker")
@@ -205,6 +210,12 @@ if progs["A"].error or progs["B"].error:
 common = [] if single else [f["name"] for f in progs["A"].functions
                             if f["name"] in {g["name"] for g in progs["B"].functions}
                             and f["name"] not in pipeline.PROGRAM_NAMES]
+settings.condition = st.text_input(
+    "Input condition (optional)", key="condition", placeholder="for example: sorted(a) and n >= 0",
+    help="Only inputs for which this holds are checked, and a YES says so. Write it like Python, with the "
+         "parameter names: and / or / not, < <= == != >= >, + - * // %, len(a), a[i], x in a, min, max, abs, "
+         "sum(a), a.count(v), sorted(a), strictly_sorted(a), descending(a), distinct(a), has_majority(a), "
+         "all(x >= 0 for x in a), any(x == k for x in a).")
 b1, b2 = st.columns([3, 2]) if len(common) >= 2 else (st.container(), None)
 if b1.button("Check equivalence", type="primary", use_container_width=True):
     with st.spinner("Running the pipeline (CBMC may take a while)..."):

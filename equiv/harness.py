@@ -14,7 +14,7 @@ If CBMC proves the assertions for every possible input, the functions are
 equivalent (within the input range and length bounds); if not, CBMC returns a
 counterexample: concrete inputs on which they differ.
 """
-from . import matrix_pair
+from . import matrix_pair, conditions
 from .model import Input
 
 PY_TYPES = ("long long", "double", "_Bool")
@@ -253,10 +253,15 @@ def generate_program(sa, sb, maxtok=6, outmax=48, int_range=None, strict=False, 
     return "\n".join(L + body) + "\n"
 
 
-def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=None, alphabet=None):
+def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=None, alphabet=None, condition=""):
     """Return the harness C source and a description of the variables.
 
     io: None, or {"maxtok", "outmax", "strict"} when one of the programs reads input or prints."""
+    if any(getattr(s, "heap", None) for s in (sa, sb)):
+        condition = ""      # put into the wrappers of the linked nodes already
+    if condition and matrix_pair.is_matrix_pair(sa, sb):
+        raise conditions.ConditionError("input conditions work for functions on numbers, arrays, strings and "
+                                        "linked nodes (not on matrices or rows of structs yet)")
     if matrix_pair.is_matrix_pair(sa, sb):
         return matrix_pair.generate(sa, sb, int_range, compare_arrays, maxlist, harness_type), []
     L = []
@@ -295,6 +300,9 @@ def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=
 
         def restrict(v):
             out = []
+            choices = getattr(a, "choices", None)
+            if choices:         # a number that picks one of a few cases (the shape of linked nodes)
+                return [f"    __CPROVER_assume({v} >= 0 && {v} < {choices});"]
             if cat == "float":
                 # EQUIV_ALL_VALUES: a quick extra run with every value, NaN and infinity included
                 out.append("#ifndef EQUIV_ALL_VALUES")
@@ -342,6 +350,14 @@ def generate(sa, sb, maxn=5, int_range=None, compare_arrays=True, maxlist=8, io=
             else:
                 body.append(f"    __CPROVER_assume({name}_len >= 0 && {name}_len <= MAXN);")
             vars_.append((i, name, f"{name}_len", "array"))
+        body.append("")
+    if condition:
+        names = {}
+        for (i, var, lenvar, kind), a, b in zip(vars_, sa.inputs, sb.inputs):
+            for nm in (a.name, b.name):
+                names.setdefault(nm, (var, lenvar, kind))
+        body.append(f"    /* the input condition given by the user: {condition.strip()} */")
+        body.append(f"    __CPROVER_assume({conditions.translate(condition, names, maxn)});")
         body.append("")
 
     copies = {}
