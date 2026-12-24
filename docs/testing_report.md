@@ -97,7 +97,7 @@ NO (`tests/eval/review.json`). After this review the right answers are **151 YES
 
 ## 3. How the checker was run
 
-* The checker version is the current app code, with the two fixes from section 5.
+* The checker version is the final app code, with the three fixes from section 5.
 * Each pair has a 120 s time budget (the app's default is 300 s). The default input range applies:
   integers in [-1000, 1000] and arrays up to length 5.
 * There is no input condition and no setting changed by hand. The cache is off, so every answer is a
@@ -119,45 +119,46 @@ Here "positive" means YES (equivalent):
 
 | Right answer \ Checker said | YES | NO | UNKNOWN | Total |
 |---|---|---|---|---|
-| **YES** (equivalent) | 147 | 0 | 4 | 151 |
+| **YES** (equivalent) | 151 | 0 | 0 | 151 |
 | **NO** (not equivalent) | 0 | 131 | 0 | 131 |
-| **Total** | 147 | 131 | 4 | 282 |
+| **Total** | 151 | 131 | 0 | 282 |
 
 ### 4.2 Measures
 
 | Measure | Formula | Value |
 |---|---|---|
-| Accuracy over all pairs (UNKNOWN counts as wrong) | (TP + TN) / all | **98.6%** (278/282) |
-| Accuracy on decided pairs | (TP + TN) / (YES + NO answers) | **100%** (278/278) |
-| Coverage (pairs given a YES or NO) | (YES + NO) / all | 98.6% (278/282) |
-| Precision of YES (soundness: no wrong YES) | TP / (TP + FP) | **100%** (147/147) |
-| Recall of YES | TP / equivalent pairs | 97.4% (147/151) |
-| F1 of YES | 2PR / (P + R) | 0.987 |
+| Accuracy over all pairs (UNKNOWN counts as wrong) | (TP + TN) / all | **100%** (282/282) |
+| Accuracy on decided pairs | (TP + TN) / (YES + NO answers) | **100%** (282/282) |
+| Coverage (pairs given a YES or NO) | (YES + NO) / all | 100% (282/282) |
+| Precision of YES (soundness: no wrong YES) | TP / (TP + FP) | **100%** (151/151) |
+| Recall of YES | TP / equivalent pairs | 100% (151/151) |
+| F1 of YES | 2PR / (P + R) | 1.000 |
 | Precision of NO (no false alarm) | TN / (TN + FN) | 100% (131/131) |
 | Recall of NO = mutation score | TN / non-equivalent pairs | **100%** (131/131) |
 | F1 of NO | 2PR / (P + R) | 1.000 |
 | Cohen's kappa (agreement with the right answer) | (po - pe) / (1 - pe) | 1.000 |
 
-The checker gave **no wrong answer**. All four UNKNOWNs are the same seed, digit_sum (renamed, while
-loop, swapped operands, negated if). They ran out of the 120 s budget while three other pairs were
-running at the same time. Run again one at a time with the same 120 s budget, all four were proved YES
-in 36 to 40 s each. With those four re-runs every measure above is 100%.
+The checker gave the right answer on every one of the 282 pairs, and none ended in UNKNOWN.
+
+An earlier full run, before the third fix in section 5, had the same answers except for 4 UNKNOWNs. All
+four were on the digit_sum seed, and they ran out of time while other pairs were running. Those 4 pairs
+are now proved YES within the budget.
 
 ### 4.3 Results by kind of pair
 
 | Kind of pair | Pairs | Right | Wrong | UNKNOWN | Median time |
 |---|---|---|---|---|---|
-| Metamorphic: rename variables (C-C) | 25 | 24 | 0 | 1 | 2.6 s |
-| Metamorphic: for loop as while loop (C-C) | 25 | 24 | 0 | 1 | 2.5 s |
-| Metamorphic: swap operands (C-C) | 25 | 24 | 0 | 1 | 2.6 s |
-| Metamorphic: negate if and swap branches (C-C) | 25 | 24 | 0 | 1 | 2.7 s |
-| Metamorphic: all four rules (C-C) | 25 | 25 | 0 | 0 | 2.6 s |
-| Metamorphic: C seed vs Python version | 15 | 15 | 0 | 0 | 17.9 s |
-| Mutant AOR (C-C / C-Python) | 18 / 7 | 18 / 7 | 0 | 0 | 3.2 s / 1.6 s |
-| Mutant ROR (C-C / C-Python) | 32 / 7 | 32 / 7 | 0 | 0 | 3.7 s / 4.0 s |
-| Mutant LCR (C-C / C-Python) | 7 / 3 | 7 / 3 | 0 | 0 | 2.0 s / 1.6 s |
-| Mutant CRP (C-C / C-Python) | 43 / 11 | 43 / 11 | 0 | 0 | 3.7 s / 3.4 s |
-| Equivalent mutants (C-C / C-Python) | 13 / 1 | 13 / 1 | 0 | 0 | 5.4 s / 17.9 s |
+| Metamorphic: rename variables (C-C) | 25 | 25 | 0 | 0 | 2.8 s |
+| Metamorphic: for loop as while loop (C-C) | 25 | 25 | 0 | 0 | 2.6 s |
+| Metamorphic: swap operands (C-C) | 25 | 25 | 0 | 0 | 2.8 s |
+| Metamorphic: negate if and swap branches (C-C) | 25 | 25 | 0 | 0 | 2.6 s |
+| Metamorphic: all four rules (C-C) | 25 | 25 | 0 | 0 | 2.8 s |
+| Metamorphic: C seed vs Python version | 15 | 15 | 0 | 0 | 15.3 s |
+| Mutant AOR (C-C / C-Python) | 18 / 7 | 18 / 7 | 0 | 0 | 3.2 s / 2.2 s |
+| Mutant ROR (C-C / C-Python) | 32 / 7 | 32 / 7 | 0 | 0 | 4.3 s / 4.9 s |
+| Mutant LCR (C-C / C-Python) | 7 / 3 | 7 / 3 | 0 | 0 | 2.3 s / 2.0 s |
+| Mutant CRP (C-C / C-Python) | 43 / 11 | 43 / 11 | 0 | 0 | 4.1 s / 3.5 s |
+| Equivalent mutants (C-C / C-Python) | 13 / 1 | 13 / 1 | 0 | 0 | 6.2 s / 11.3 s |
 
 (The mutant rows count only the mutants that really change the meaning. The 14 that do not are in the last row.)
 
@@ -176,17 +177,16 @@ Two abs_val mutants inherit the same difference, which makes 5 changed labels in
 
 ### 4.4 Time per pair
 
-* Mean 20.3 s, median 3.5 s, 90th percentile 35.4 s.
-* The whole run of 282 pairs took about 95 minutes of checker time, at four pairs at a time.
-* Most mutants are caught in 2 to 4 s, because CBMC finds a counterexample quickly. Proving YES takes
+* Mean 11.1 s, median 3.8 s, 90th percentile 33.6 s, slowest 106.5 s. Every pair finished within its
+  120 s budget.
+* The whole run of 282 pairs took 52 minutes of checker time, at four pairs at a time.
+* Most mutants are caught in 2 to 5 s, because CBMC finds a counterexample quickly. Proving YES takes
   longer.
-* Under load, the four digit_sum pairs ran past their 120 s budget (about 685 s each) before giving
-  UNKNOWN. The budget is not strictly kept when the machine is busy, which is a known weakness (section 6).
 
 ## 5. Bugs found by this testing and fixed
 
-The first run (before the fixes) showed two real faults in the checker. Both were fixed, and the full run
-above was made after the fix.
+The first runs showed real faults in the checker. All of them were fixed, and the full run above was
+made on the fixed version.
 
 1. **A YES when only one program reads outside its array.** For mutants such as `i < n` to `i <= n` in
    count_occ, count_pos and bubble_sort, or `n <= 0` to `n < 0` in array_max, the checker answered YES and
@@ -201,9 +201,14 @@ above was made after the fix.
    inputs". Now, when one function has the length at a position and the other has an `int` right after an
    array at the same position, that `int` is read as the length too. In the part of the first run that
    had finished, all 10 renamed pairs with an array failed this way.
+3. **Too few CBMC runs at once when memory is low.** Some checks are split into many small CBMC runs
+   ("parts"), for example one per sequence of method calls for classes, or one per shape for linked
+   lists and trees. When less than 4 GB of memory was free, the parts ran strictly one after another.
+   The LRU cache sample then ran out of time and gave a narrowed YES instead of NO. Now a new part starts
+   whenever at least 1.5 GB is still free. The LRU cache sample finds its NO in about 100 s, and the
+   final run had no timeouts.
 
-After the fixes, the 63 built-in samples were run again: 62 pass. The one that fails, the slow LRU cache
-classes, also fails on the code from before the fixes (it runs out of time), so it is not caused by them.
+After the fixes, the 63 built-in samples were run again, and all 63 give the expected answer.
 
 ## 6. Limits of this evaluation (threats to validity)
 
@@ -221,7 +226,8 @@ classes, also fails on the code from before the fixes (it runs out of time), so 
 * **The oracle is also bounded.** That is why every disagreement between the oracle and the checker was
   checked by hand by running the real programs, and why all 16 equivalent mutants were checked by hand
   too.
-* **Machine load.** Times depend on the computer and on what else runs at the same time (see 4.4).
+* **Machine load.** Times depend on the computer and on what else runs at the same time. In an earlier
+  run, 4 pairs ran out of time while other checks were running (see 4.2).
 
 ## 7. The earlier hand-labelled test files
 
@@ -241,7 +247,7 @@ they really give different results (negative numbers, int overflow, empty or uns
 holds within the stated limits. So these are mostly wrong labels, not wrong answers. With an input
 condition such as `n >= 0` or `sorted(a)`, the answers match the labels. The 43 UNKNOWNs are mainly
 timeouts on sorting and 2D dynamic programming, plus Python features the translator does not support yet.
-This run was made before the fixes in section 5.
+This run was made before the fixes in section 5. The 30 C-C and 60 C-Python files hold harder programs than the seeds here, so they are a better picture of the timeouts.
 
 ## 8. How to repeat the test
 

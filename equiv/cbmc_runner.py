@@ -285,7 +285,8 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
     if parts_only and parts:
         hunts = []
         conds = ["1"] + parts
-        slots = 1 if low_memory else max(1, min(slots, (os.cpu_count() or 2) - 1))
+        # how many parts fit is decided as they run, from the memory that is really free (see below)
+        slots = max(1, (os.cpu_count() or 2) - 1)
     elif low_memory:
         # a small server: only the whole run, with a memory cap so it cannot take the app down with it
         hunts, slots, P = [], 1, 0
@@ -322,11 +323,21 @@ def run_portfolio(workdir, files, unwind, timeout_s, unwindset, parts=(), hunts=
     if parts_only and P:
         queue, split = list(range(1, P + 1)), True
     found, outcome = None, None
+    last_start = 0.0
     while True:
         while queue and len(procs) < slots:
+            if parts_only and procs:
+                # one more part at a time, only while 1.5 GB stays free and the last one has had a moment
+                # to grow, so the parts never push the computer into swapping
+                free_now = free_memory_gb()
+                if time.time() - last_start < 0.6 or (free_now is not None and free_now < 1.5):
+                    break
             if not start(queue[0]):
                 break
             queue.pop(0)
+            last_start = time.time()
+            if parts_only:
+                break
         for i in list(procs):
             proc, out = procs[i]
             if proc.poll() is None:
