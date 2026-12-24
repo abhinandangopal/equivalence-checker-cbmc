@@ -252,6 +252,28 @@ def _leave_out_defaults(prog, func, other, other_func, other_sig):
     return fewer if n < _python_input_count(prog, func) else func
 
 
+def _same_lengths(pa, pb, func_a, func_b, sigs, tus, gcc_srcs):
+    """f(int a[], int n) next to f(int arr[], int k): k is not a usual name for a length, but it sits where
+    the other function has the array's length, so it is read as the length there too."""
+    sa, sb = sigs["A"], sigs["B"]
+    if getattr(sa, "heap", None) or getattr(sb, "heap", None) or sa.program or sb.program:
+        return
+    ca, cb = getattr(sa, "cparams", None), getattr(sb, "cparams", None)
+    if not ca or not cb or len(ca) != len(cb) or len(sa.inputs) == len(sb.inputs):
+        return
+    for p, fn, mine, theirs in ((pa, func_a, ca, cb), (pb, func_b, cb, ca)):
+        names = [mine[k].name for k in range(1, len(mine)) if theirs[k].role == "len" and mine[k].role == "scalar"
+                 and mine[k - 1].role == "array" and theirs[k - 1].role == "array"]
+        if not names:
+            continue
+        model.EXTRA_LEN.update(names)
+        try:
+            other = pb if p is pa else pa
+            sigs[p.label], tus[p.label], _, gcc_srcs[p.label] = _c_side(p, fn, other, func_b if p is pa else func_a)
+        finally:
+            model.EXTRA_LEN.clear()
+
+
 def _c_side(prog, func, other=None, other_func=None):
     node = next(f["node"] for f in prog.functions if f["name"] == func)
     sym = f"prog{prog.label}_{func}"
@@ -769,6 +791,8 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
         for p, fn, o, ofn in ((pa, func_a, pb, func_b), (pb, func_b, pa, func_a)):
             if p.lang == "c":
                 sigs[p.label], tus[p.label], _, gcc_srcs[p.label] = _c_side(p, fn, o, ofn)
+        if pa.lang == pb.lang == "c":
+            _same_lengths(pa, pb, func_a, func_b, sigs, tus, gcc_srcs)
     except c_frontend.CFrontendError as e:
         st.append(Stage("3. Function signatures", "error", f"Cannot build a harness for this C function: {e}"))
         return _finish(R, "ERROR", "?", "", "The selected C function's signature is not supported.", str(e))
@@ -1375,6 +1399,16 @@ def _check(pa: Program, pb: Program, func_a: str, func_b: str, s: Settings) -> R
                            f"On {case_txt} program {c_side} (C) reads or writes outside its array (undefined "
                            f"behaviour, the real program may return anything or crash), while program {py_fine[0]} "
                            f"(Python) {(real or {}).get(py_fine[0]) or model.get(py_fine[0])}.", "")
+        c_fine = [x for x, p in (("A", pa), ("B", pb)) if p.lang != "python" and x not in ub_sides and
+                  cbmc_runner.to_number(vals.get(f"exc_{x}", "0")) == 0]
+        if len(ub_sides) == 1 and c_fine and not program:
+            # only one C program goes outside its array, the other one gives a normal result: that is a bug in
+            # the first program on this input (it may return anything or crash), so the two are not the same
+            c_side, other = ub_sides[0], c_fine[0]
+            return _finish(R, "NOT EQUIVALENT", "NO", "CBMC counterexample",
+                           f"On {case_txt} program {c_side} reads or writes outside its array (undefined "
+                           f"behaviour, the real program may return anything or crash), while program {other} stays "
+                           f"inside it and {(real or {}).get(other) or model.get(other)}.", "")
         if ub_sides and "EQUIV_NO_UB" not in (getattr(cbmc_runner.EXTRA, "flags", None) or []):
             R.ub_difference = case_txt          # the real run means little there: look for a difference without it
         if confirmed is True:

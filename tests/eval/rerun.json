@@ -1,0 +1,7 @@
+{
+ "_about": "The four digit_sum pairs that timed out while four pairs ran at the same time, run again one at a time with the same 120 s budget.",
+ "065": {"answer": "YES", "seconds": 38.1},
+ "066": {"answer": "YES", "seconds": 35.6},
+ "067": {"answer": "YES", "seconds": 35.6},
+ "068": {"answer": "YES", "seconds": 39.7}
+}

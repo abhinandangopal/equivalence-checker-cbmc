@@ -200,6 +200,8 @@ around it and a suggestion for how to rewrite it.
   as `sorted(a) and n >= 0`, `has_majority(a)`, `all(x > 0 for x in a)` or, for linked nodes, `bst(root)` and
   `sorted(head)`. Only inputs where it holds are checked, and a YES says so. The accuracy on the labelled test
   pairs, with and without conditions, is in `docs/accuracy_report.md`.
+  A second test, by mutation and metamorphic testing on 282 pairs whose right answer is known, is in
+  `docs/testing_report.md` (scripts in `tests/eval/`).
 * Matrices are checked with 1 to 3 rows and columns, all rows of the same length.
 * Division by zero in C counts as a crash. It matches Python's `ZeroDivisionError`.
 * If a text function is too hard with every character, only texts made of four characters are checked. The answer

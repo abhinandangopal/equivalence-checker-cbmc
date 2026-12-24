@@ -1,0 +1,8 @@
+{
+ "_about": "Labels changed by hand after the run. The oracle only tries numbers from -2000 to 2000 (arrays: -3 to 3), so it cannot see differences that need very large numbers. Each case below was checked by compiling the C seed with gcc and running the Python program on the checker's counterexample.",
+ "239": ["NO", "x = -2147483648: C -x overflows and abs_val returns -2147483648, Python returns 2147483648"],
+ "240": ["NO", "same input and reason as 239 (the mutant only changes what happens at x = 0)"],
+ "241": ["NO", "same input and reason as 239"],
+ "248": ["NO", "n = -2147483648: C -n overflows, n stays negative, the loop does not run and 0 is returned; Python gives 47"],
+ "282": ["NO", "a = [-2132749615, -2145387785, -2075692152, 1516376283]: the C sum wraps around at 32 bits, the Python sum does not"]
+}

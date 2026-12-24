@@ -1,0 +1,13 @@
+int linear_search(int v0_a[], int v3_n, int v2_k)
+{
+  int v1_i;
+  for (v1_i = 0; v1_i < v3_n; v1_i++)
+  {
+    if (v0_a[v1_i] == v2_k)
+      return v1_i;
+  }
+
+  return -1;
+}
+
+

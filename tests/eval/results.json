@@ -1,0 +1,2258 @@
+{
+ "001": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 14.8
+ },
+ "003": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 15.7
+ },
+ "002": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 15.7
+ },
+ "004": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 15.7
+ },
+ "008": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "009": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "010": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "011": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.7
+ },
+ "012": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "013": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 242417128'}",
+  "seconds": 3.6
+ },
+ "005": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 15.3
+ },
+ "007": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 15.4
+ },
+ "006": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 15.5
+ },
+ "014": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[3]: A returns 3, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 3', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 3', 'Program B': 'returns 0'}",
+  "seconds": 3.8
+ },
+ "015": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[]: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 4.2
+ },
+ "016": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[318] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and returns 318.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 318', 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'returns 318', 'Program B': 'returns 32764'}",
+  "seconds": 4.1
+ },
+ "017": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[643, 847, 348, 331, 846]: A returns 847, B returns 846.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 847', 'Program B': 'returns 846'} | {'': 'real program run', 'Program A': 'returns 847', 'Program B': 'returns 846'}",
+  "seconds": 4.1
+ },
+ "021": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 5.4
+ },
+ "020": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 8.2
+ },
+ "018": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 13.3
+ },
+ "022": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 7.0
+ },
+ "019": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 13.4
+ },
+ "023": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[366, -805, -907, -731, -651], key=-651: A returns 4, B returns -1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 4', 'Program B': 'returns -1'} | {'': 'real program run', 'Program A': 'returns 4', 'Program B': 'returns -1'}",
+  "seconds": 5.2
+ },
+ "024": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[65, -640, 2], key=960: A returns -1, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns 1'}",
+  "seconds": 5.0
+ },
+ "027": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[550, 619], key=619: A returns 1, B returns -1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns -1'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns -1'}",
+  "seconds": 5.0
+ },
+ "026": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[-615, -519, -379, -745], key=-583 program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and returns -1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns -1'}",
+  "seconds": 6.0
+ },
+ "025": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 8.4
+ },
+ "028": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 5.6
+ },
+ "029": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 5.6
+ },
+ "030": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 5.6
+ },
+ "031": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 5.4
+ },
+ "032": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 5.4
+ },
+ "033": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 5.4
+ },
+ "034": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[690, 675]: A changes the array to [675, 690], B changes the array to [690, 675].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?']\", 'Program B': \"changes the array to ['?', '?']\"} | {'': 'real program run', 'Program A': 'changes the array to [675, 690]', 'Program B': 'changes the array to [690, 675]'}",
+  "seconds": 7.8
+ },
+ "038": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 1.7
+ },
+ "035": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[0, 0, 0] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and changes the array to [0, 0, 0].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?', '?']\", 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'changes the array to [0, 0, 0]', 'Program B': 'changes the array to [0, 0, 0]'}",
+  "seconds": 7.6
+ },
+ "036": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[447, 666, 959, 958, 0]: A changes the array to [0, 447, 666, 958, 959], B changes the array to [447, 666, 958, 959, 0].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?', '?', '?', '?']\", 'Program B': \"changes the array to ['?', '?', '?', '?', '?']\"} | {'': 'real program run', 'Program A': 'changes the array to [0, 447, 666, 958, 959]', 'Program B': 'changes the array to [447, 666, 958, 959, 0]'}",
+  "seconds": 7.6
+ },
+ "039": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 1.9
+ },
+ "040": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 3.1
+ },
+ "041": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 3.2
+ },
+ "037": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[261, 260, -767] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and changes the array to [-767, 260, 261].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?', '?']\", 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'changes the array to [-767, 260, 261]', 'Program B': 'changes the array to [-767, 260, 261]'}",
+  "seconds": 8.4
+ },
+ "042": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.7
+ },
+ "043": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "044": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "045": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 1.7
+ },
+ "046": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "047": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.7
+ },
+ "048": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "049": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.7
+ },
+ "050": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "051": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-993, -995, -995, -867, -995], x=-995: A returns 3, B returns 4.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 3', 'Program B': 'returns 4'} | {'': 'real program run', 'Program A': 'returns 3', 'Program B': 'returns 4'}",
+  "seconds": 3.6
+ },
+ "052": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-91, 956, -10, 677], x=-91: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 3.7
+ },
+ "053": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[-1000, 25, -1000, -1000], x=-999 program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 0'}",
+  "seconds": 3.6
+ },
+ "054": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-996, -482, -998, -994, 963], x=-994: A returns 1, B returns 4.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 4'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 4'}",
+  "seconds": 3.6
+ },
+ "055": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "056": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "057": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "058": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.7
+ },
+ "059": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "060": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[536, 4, 512, 223, 966]: A returns 5, B returns 4.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 5', 'Program B': 'returns 4'} | {'': 'real program run', 'Program A': 'returns 5', 'Program B': 'returns 4'}",
+  "seconds": 3.7
+ },
+ "061": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[0, 0, -1000, -1000] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 3.7
+ },
+ "062": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-260, -783, 0, -62, 760]: A returns 1, B returns 2.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 2'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 2'}",
+  "seconds": 3.6
+ },
+ "063": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-332, 952, -1000, 1, 892]: A returns 3, B returns 2.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 3', 'Program B': 'returns 2'} | {'': 'real program run', 'Program A': 'returns 3', 'Program B': 'returns 2'}",
+  "seconds": 3.6
+ },
+ "064": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[2, 0, 16, 0, 1]: A returns 3, B returns -3.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 3', 'Program B': 'returns -3'} | {'': 'real program run', 'Program A': 'returns 3', 'Program B': 'returns -3'}",
+  "seconds": 3.6
+ },
+ "067": {
+  "answer": "?",
+  "verdict": "UNKNOWN",
+  "method": "CBMC",
+  "headline": "CBMC did not finish within the 120 s budget, even on a narrowed input range, so nothing was proved either way. Raise the time budget in the sidebar.",
+  "cex": "",
+  "seconds": 684.7
+ },
+ "066": {
+  "answer": "?",
+  "verdict": "UNKNOWN",
+  "method": "CBMC",
+  "headline": "CBMC did not finish within the 120 s budget, even on a narrowed input range, so nothing was proved either way. Raise the time budget in the sidebar.",
+  "cex": "",
+  "seconds": 685.1
+ },
+ "065": {
+  "answer": "?",
+  "verdict": "UNKNOWN",
+  "method": "CBMC",
+  "headline": "CBMC did not finish within the 120 s budget, even on a narrowed input range, so nothing was proved either way. Raise the time budget in the sidebar.",
+  "cex": "",
+  "seconds": 685.9
+ },
+ "068": {
+  "answer": "?",
+  "verdict": "UNKNOWN",
+  "method": "CBMC",
+  "headline": "CBMC did not finish within the 120 s budget, even on a narrowed input range, so nothing was proved either way. Raise the time budget in the sidebar.",
+  "cex": "",
+  "seconds": 682.6
+ },
+ "072": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=19: A returns 10, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 10', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 10', 'Program B': 'returns 1'}",
+  "seconds": 4.5
+ },
+ "073": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns 2, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 2', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 2', 'Program B': 'returns 0'}",
+  "seconds": 2.7
+ },
+ "074": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns 2, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 2', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 2', 'Program B': 'returns 1'}",
+  "seconds": 2.6
+ },
+ "075": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 16.6
+ },
+ "070": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 41.9
+ },
+ "069": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 42.3
+ },
+ "076": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 16.5
+ },
+ "078": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 16.3
+ },
+ "077": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 16.8
+ },
+ "079": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 16.2
+ },
+ "080": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns -1, B returns -2102132736.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns -2102132736'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns -2102132736'}",
+  "seconds": 2.0
+ },
+ "081": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=12: A returns 479001600, B returns -1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 479001600', 'Program B': 'returns -1'} | {'': 'real program run', 'Program A': 'returns 479001600', 'Program B': 'returns -1'}",
+  "seconds": 1.9
+ },
+ "082": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=12: A returns 479001600, B returns 239500800.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 479001600', 'Program B': 'returns 239500800'} | {'': 'real program run', 'Program A': 'returns 479001600', 'Program B': 'returns 239500800'}",
+  "seconds": 2.0
+ },
+ "083": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=12: A returns 479001600, B returns 39916800.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 479001600', 'Program B': 'returns 39916800'} | {'': 'real program run', 'Program A': 'returns 479001600', 'Program B': 'returns 39916800'}",
+  "seconds": 2.1
+ },
+ "084": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=12: A returns 479001600, B returns 78.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 479001600', 'Program B': 'returns 78'} | {'': 'real program run', 'Program A': 'returns 479001600', 'Program B': 'returns 78'}",
+  "seconds": 2.2
+ },
+ "085": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 18.4
+ },
+ "086": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 18.2
+ },
+ "087": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 18.4
+ },
+ "090": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=-1: A returns -1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns 0'}",
+  "seconds": 2.2
+ },
+ "091": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=40: A returns 102334155, B returns -1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 102334155', 'Program B': 'returns -1'} | {'': 'real program run', 'Program A': 'returns 102334155', 'Program B': 'returns -1'}",
+  "seconds": 3.1
+ },
+ "092": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=-1: A returns -1, B returns -2.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns -2'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns -2'}",
+  "seconds": 2.0
+ },
+ "071": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC + running both programs",
+  "headline": "On n=-48 program B never stops (it was still running after 5 s), while program A returns 12.",
+  "cex": "",
+  "seconds": 90.3
+ },
+ "093": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns 6765, B returns 4181.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 6765', 'Program B': 'returns 4181'} | {'': 'real program run', 'Program A': 'returns 6765', 'Program B': 'returns 4181'}",
+  "seconds": 2.0
+ },
+ "094": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns 6765, B returns -6765.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 6765', 'Program B': 'returns -6765'} | {'': 'real program run', 'Program A': 'returns 6765', 'Program B': 'returns -6765'}",
+  "seconds": 2.1
+ },
+ "088": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 17.6
+ },
+ "089": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 17.9
+ },
+ "095": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-10, 10]. CBMC could not finish on the full input range ([-1000, 1000]) in time, so the range was narrowed to [-10, 10].",
+  "cex": "",
+  "seconds": 97.2
+ },
+ "096": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-10, 10]. CBMC could not finish on the full input range ([-1000, 1000]) in time, so the range was narrowed to [-10, 10].",
+  "cex": "",
+  "seconds": 97.2
+ },
+ "097": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-10, 10]. CBMC could not finish on the full input range ([-1000, 1000]) in time, so the range was narrowed to [-10, 10].",
+  "cex": "",
+  "seconds": 97.1
+ },
+ "098": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-10, 10]. CBMC could not finish on the full input range ([-1000, 1000]) in time, so the range was narrowed to [-10, 10].",
+  "cex": "",
+  "seconds": 97.1
+ },
+ "102": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=0, b=-1: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 2.0
+ },
+ "103": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=-33, b=-232: A returns 1, B returns 33.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 33'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 33'}",
+  "seconds": 2.5
+ },
+ "104": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=-117, b=696: A returns 3, B returns 696.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 3', 'Program B': 'returns 696'} | {'': 'real program run', 'Program A': 'returns 3', 'Program B': 'returns 696'}",
+  "seconds": 2.3
+ },
+ "105": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 42.7
+ },
+ "099": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-10, 10]. CBMC could not finish on the full input range ([-1000, 1000]) in time, so the range was narrowed to [-10, 10].",
+  "cex": "",
+  "seconds": 97.1
+ },
+ "106": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 40.3
+ },
+ "100": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-10, 10]. CBMC could not finish on the full input range ([-1000, 1000]) in time, so the range was narrowed to [-10, 10].",
+  "cex": "",
+  "seconds": 97.2
+ },
+ "101": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-10, 10]. CBMC could not finish on the full input range ([-1000, 1000]) in time, so the range was narrowed to [-10, 10].",
+  "cex": "",
+  "seconds": 97.1
+ },
+ "110": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=2: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 2.1
+ },
+ "111": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=1: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 2.0
+ },
+ "112": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=19: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 2.0
+ },
+ "113": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 1.9
+ },
+ "114": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 2.0
+ },
+ "115": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "116": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "117": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.7
+ },
+ "118": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "119": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "120": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[924, -701]: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 3.6
+ },
+ "121": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[1, 53, 312, 895, 895] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 1'}",
+  "seconds": 3.7
+ },
+ "122": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[-767, -2] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 3.7
+ },
+ "123": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[0, 5, 701, -947]: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 3.7
+ },
+ "108": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 42.2
+ },
+ "107": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 43.0
+ },
+ "124": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-901, -901, -834, -642, 511]: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 3.7
+ },
+ "109": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (a division by zero counts as the same failure on both sides) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 42.3
+ },
+ "125": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 34.0
+ },
+ "126": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 34.0
+ },
+ "127": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 33.9
+ },
+ "128": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 33.8
+ },
+ "130": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on y=1: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 2.1
+ },
+ "131": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on y=20: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 2.2
+ },
+ "132": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on y=20: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 2.2
+ },
+ "135": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.1
+ },
+ "134": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on y=16: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 2.1
+ },
+ "137": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "136": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "133": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on y=100: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 5.4
+ },
+ "138": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "139": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "140": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-633, -633, 888, -136, 767], key=-633: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 3.8
+ },
+ "141": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[], key=886 program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and returns -1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns -1'}",
+  "seconds": 3.9
+ },
+ "142": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[523, -539, -537, -540, -906], key=-539: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 4.0
+ },
+ "144": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "145": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "143": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-330, -330, 841, -72, 977], key=-842: A returns -1, B returns -2.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns -2'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns -2'}",
+  "seconds": 4.2
+ },
+ "146": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "147": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "148": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 1.9
+ },
+ "149": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "150": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "151": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.9
+ },
+ "152": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.4
+ },
+ "153": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.4
+ },
+ "154": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "155": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.4
+ },
+ "156": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[]: A returns -1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns 0'}",
+  "seconds": 5.0
+ },
+ "157": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[974]: A returns 0, B returns -1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns -1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns -1'}",
+  "seconds": 5.0
+ },
+ "158": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[]: A returns -1, B returns -2.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns -2'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns -2'}",
+  "seconds": 4.9
+ },
+ "159": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[131, 129, 1, 0, -960] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and returns 4.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 4', 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'returns 4', 'Program B': 'returns 4'}",
+  "seconds": 4.5
+ },
+ "161": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "160": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[0, 0, 1, 0, 0]: A returns 0, B returns 4.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 4'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 4'}",
+  "seconds": 4.8
+ },
+ "162": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.5
+ },
+ "163": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "164": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "129": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 34.7
+ },
+ "166": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on base=-1, e=-992: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 2.1
+ },
+ "165": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "167": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on base=-1, e=-1000: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 2.0
+ },
+ "168": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on base=1, e=5: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 2.1
+ },
+ "169": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on base=-1, e=6: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 2.1
+ },
+ "170": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on base=-50, e=1: A returns -50, B returns -49.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -50', 'Program B': 'returns -49'} | {'': 'real program run', 'Program A': 'returns -50', 'Program B': 'returns -49'}",
+  "seconds": 2.1
+ },
+ "171": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.3
+ },
+ "172": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.2
+ },
+ "173": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.2
+ },
+ "174": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "175": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.2
+ },
+ "176": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[998, 0]: A changes the array to [998, 998], B changes the array to [998, 0].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?']\", 'Program B': \"changes the array to ['?', '?']\"} | {'': 'real program run', 'Program A': 'changes the array to [998, 998]', 'Program B': 'changes the array to [998, 0]'}",
+  "seconds": 4.4
+ },
+ "177": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[0, 0, 0, 0, 0] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and changes the array to [0, 0, 0, 0, 0].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?', '?', '?', '?']\", 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'changes the array to [0, 0, 0, 0, 0]', 'Program B': 'changes the array to [0, 0, 0, 0, 0]'}",
+  "seconds": 4.3
+ },
+ "178": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-1, -2]: A changes the array to [-1, -3], B changes the array to [-1, -1].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?']\", 'Program B': \"changes the array to ['?', '?']\"} | {'': 'real program run', 'Program A': 'changes the array to [-1, -3]', 'Program B': 'changes the array to [-1, -1]'}",
+  "seconds": 4.3
+ },
+ "179": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[0, 0, 0] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and changes the array to [0, 0, 0].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?', '?']\", 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'changes the array to [0, 0, 0]', 'Program B': 'changes the array to [0, 0, 141]'}",
+  "seconds": 4.4
+ },
+ "182": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.2
+ },
+ "181": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.2
+ },
+ "183": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.1
+ },
+ "180": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[0, 0, 0] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and changes the array to [0, 0, 0].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?', '?']\", 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'changes the array to [0, 0, 0]', 'Program B': 'changes the array to [0, 156, 0]'}",
+  "seconds": 4.2
+ },
+ "184": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.2
+ },
+ "185": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.2
+ },
+ "189": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.4
+ },
+ "187": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[0, 0] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and changes the array to [0, 0].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?']\", 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'changes the array to [0, 0]', 'Program B': 'changes the array to [204, -1755321716]'}",
+  "seconds": 6.2
+ },
+ "186": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-507, 517, 517]: A changes the array to [517, 517, -507], B changes the array to [-507, 517, 517].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?', '?']\", 'Program B': \"changes the array to ['?', '?', '?']\"} | {'': 'real program run', 'Program A': 'changes the array to [517, 517, -507]', 'Program B': 'changes the array to [-507, 517, 517]'}",
+  "seconds": 6.7
+ },
+ "188": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-488, -495, -493, -495, -496]: A changes the array to [-496, -495, -493, -495, -488], B changes the array to [-495, -493, -495, -488, -496].",
+  "cex": "{'': 'CBMC model', 'Program A': \"changes the array to ['?', '?', '?', '?', '?']\", 'Program B': \"changes the array to ['?', '?', '?', '?', '?']\"} | {'': 'real program run', 'Program A': 'changes the array to [-496, -495, -493, -495, -488]', 'Program B': 'changes the array to [-495, -493, -495, -488, -496]'}",
+  "seconds": 6.8
+ },
+ "190": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 35.7
+ },
+ "191": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 35.8
+ },
+ "192": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 35.6
+ },
+ "193": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 35.0
+ },
+ "195": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=-1: A returns -1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns 0'}",
+  "seconds": 2.0
+ },
+ "197": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=19: A returns 91, B returns 9.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 91', 'Program B': 'returns 9'} | {'': 'real program run', 'Program A': 'returns 91', 'Program B': 'returns 9'}",
+  "seconds": 2.0
+ },
+ "198": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns 2, B returns 20.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 2', 'Program B': 'returns 20'} | {'': 'real program run', 'Program A': 'returns 2', 'Program B': 'returns 20'}",
+  "seconds": 2.1
+ },
+ "199": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns 2, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 2', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 2', 'Program B': 'returns 1'}",
+  "seconds": 2.1
+ },
+ "200": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "201": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "202": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "203": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.7
+ },
+ "204": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "205": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[118]: A returns -10000, B returns -10001.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -10000', 'Program B': 'returns -10001'} | {'': 'real program run', 'Program A': 'returns -10000', 'Program B': 'returns -10001'}",
+  "seconds": 3.9
+ },
+ "206": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[293, 7, -241, 15]: A returns 15, B returns 7.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 15', 'Program B': 'returns 7'} | {'': 'real program run', 'Program A': 'returns 15', 'Program B': 'returns 7'}",
+  "seconds": 4.0
+ },
+ "207": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[-896, -896] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and returns -10000.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -10000', 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'returns -10000', 'Program B': 'returns -896'}",
+  "seconds": 4.0
+ },
+ "208": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[974, 322, 322, 999, -576]: A returns 974, B returns -576.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 974', 'Program B': 'returns -576'} | {'': 'real program run', 'Program A': 'returns 974', 'Program B': 'returns -576'}",
+  "seconds": 3.9
+ },
+ "209": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-816, -816]: A returns -10000, B returns -816.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -10000', 'Program B': 'returns -816'} | {'': 'real program run', 'Program A': 'returns -10000', 'Program B': 'returns -816'}",
+  "seconds": 3.9
+ },
+ "194": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 35.0
+ },
+ "210": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 15.6
+ },
+ "211": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 15.5
+ },
+ "212": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 15.6
+ },
+ "215": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on x=1: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 2.0
+ },
+ "213": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 15.8
+ },
+ "216": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on x=20: A returns 1, B returns 2.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 2'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 2'}",
+  "seconds": 1.9
+ },
+ "217": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on x=0: A returns 0, B returns -1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns -1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns -1'}",
+  "seconds": 1.9
+ },
+ "214": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 16.1
+ },
+ "218": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on x=0: A returns 0, B returns -1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns -1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns -1'}",
+  "seconds": 2.0
+ },
+ "219": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on x=-1: A returns -1, B returns -2.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns -2'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns -2'}",
+  "seconds": 2.0
+ },
+ "221": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "220": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.1
+ },
+ "222": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "223": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.7
+ },
+ "224": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000] and arrays/strings of length up to 5. Inputs on which both C programs read or write outside an array (undefined behaviour) count as the same failure.",
+  "cex": "",
+  "seconds": 1.9
+ },
+ "225": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-1, -304, 304, -103]: A returns -104, B returns -103.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -104', 'Program B': 'returns -103'} | {'': 'real program run', 'Program A': 'returns -104', 'Program B': 'returns -103'}",
+  "seconds": 3.8
+ },
+ "226": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[363, 669, -519, -984, 485]: A returns 14, B returns -349.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 14', 'Program B': 'returns -349'} | {'': 'real program run', 'Program A': 'returns 14', 'Program B': 'returns -349'}",
+  "seconds": 3.7
+ },
+ "227": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample",
+  "headline": "On a=[-1000, -999] program B reads or writes outside its array (undefined behaviour, the real program may return anything or crash), while program A stays inside it and returns -1999.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1999', 'Program B': 'crashes (division by zero)'} | {'': 'real program run', 'Program A': 'returns -1999', 'Program B': 'returns -908073651'}",
+  "seconds": 3.8
+ },
+ "229": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "230": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.0
+ },
+ "231": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "228": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[771, 0, -127, 509, 0]: A returns 1153, B returns -1153.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1153', 'Program B': 'returns -1153'} | {'': 'real program run', 'Program A': 'returns 1153', 'Program B': 'returns -1153'}",
+  "seconds": 4.0
+ },
+ "232": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "233": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 1.8
+ },
+ "234": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=256, b=256, c=512: A returns 0, B returns 2.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 2'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 2'}",
+  "seconds": 1.9
+ },
+ "235": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=512, b=513, c=513: A returns 2, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 2', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 2', 'Program B': 'returns 0'}",
+  "seconds": 2.0
+ },
+ "236": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=668, b=583, c=85: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 1.9
+ },
+ "237": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=934, b=678, c=9: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 1.9
+ },
+ "238": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=20, b=673, c=673: A returns 2, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 2', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 2', 'Program B': 'returns 1'}",
+  "seconds": 1.9
+ },
+ "241": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on x=-2147483648: A returns -2147483648, B returns 2147483648.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -2147483648', 'Program B': 'returns 2147483648'} | {'': 'real program run', 'Program A': 'returns -2147483648', 'Program B': 'returns 2147483648'}",
+  "seconds": 18.7
+ },
+ "240": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on x=-2147483648: A returns -2147483648, B returns 2147483648.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -2147483648', 'Program B': 'returns 2147483648'} | {'': 'real program run', 'Program A': 'returns -2147483648', 'Program B': 'returns 2147483648'}",
+  "seconds": 19.0
+ },
+ "239": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on x=-2147483648: A returns -2147483648, B returns 2147483648.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -2147483648', 'Program B': 'returns 2147483648'} | {'': 'real program run', 'Program A': 'returns -2147483648', 'Program B': 'returns 2147483648'}",
+  "seconds": 19.2
+ },
+ "196": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC + running both programs",
+  "headline": "On n=62 program B never stops (it was still running after 5 s), while program A returns 26.",
+  "cex": "",
+  "seconds": 89.5
+ },
+ "242": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) for every input with integers in [-1000, 1000] and arrays/strings of length up to 5.",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "244": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) for every input with integers in [-1000, 1000] and arrays/strings of length up to 5.",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "243": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[]: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 4.2
+ },
+ "245": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) for every input with integers in [-1000, 1000] and arrays/strings of length up to 5.",
+  "cex": "",
+  "seconds": 2.6
+ },
+ "246": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[1, 64, -976, 0, -24]: A returns 2, B returns 3.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 2', 'Program B': 'returns 3'} | {'': 'real program run', 'Program A': 'returns 2', 'Program B': 'returns 3'}",
+  "seconds": 4.0
+ },
+ "247": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[0, 1, 1, 0, 24]: A returns 3, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 3', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 3', 'Program B': 'returns 1'}",
+  "seconds": 4.2
+ },
+ "250": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=19: A returns 10, B returns 9.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 10', 'Program B': 'returns 9'} | {'': 'real program run', 'Program A': 'returns 10', 'Program B': 'returns 9'}",
+  "seconds": 1.6
+ },
+ "251": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=19: A returns 10, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 10', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 10', 'Program B': 'returns 1'}",
+  "seconds": 1.6
+ },
+ "253": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns -1, B returns 2432902008176640000.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns 2432902008176640000'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns 2432902008176640000'}",
+  "seconds": 1.6
+ },
+ "254": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=12: A returns 479001600, B returns 3628800.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 479001600', 'Program B': 'returns 3628800'} | {'': 'real program run', 'Program A': 'returns 479001600', 'Program B': 'returns 3628800'}",
+  "seconds": 1.5
+ },
+ "255": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns -1, B returns -2.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns -2'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns -2'}",
+  "seconds": 1.5
+ },
+ "252": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 18.9
+ },
+ "257": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=-1: A returns -1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns 0'}",
+  "seconds": 1.6
+ },
+ "258": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=41: A returns -1, B returns 165580141.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns 165580141'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns 165580141'}",
+  "seconds": 3.4
+ },
+ "259": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=20: A returns 6765, B returns -6765.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 6765', 'Program B': 'returns -6765'} | {'': 'real program run', 'Program A': 'returns 6765', 'Program B': 'returns -6765'}",
+  "seconds": 1.6
+ },
+ "256": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 20.9
+ },
+ "261": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=1, b=-512: A returns 1, B returns 512.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 512'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 512'}",
+  "seconds": 4.3
+ },
+ "248": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=-2147483648: A returns 0, B returns 47.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 47'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 47'}",
+  "seconds": 47.8
+ },
+ "263": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=19: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 1.5
+ },
+ "264": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=19: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 1.5
+ },
+ "265": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on n=15: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 1.5
+ },
+ "266": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) for every input with integers in [-1000, 1000] and arrays/strings of length up to 5.",
+  "cex": "",
+  "seconds": 2.5
+ },
+ "267": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-196, 534, 592, 601, 601]: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 4.1
+ },
+ "268": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-960, -959, -514, -766]: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 4.0
+ },
+ "269": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-960, -512, -512, -511, 512]: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 4.0
+ },
+ "262": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) (a division by zero counts as the same failure on both sides) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 45.4
+ },
+ "271": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on y=20: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 1.5
+ },
+ "272": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on y=20: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 1.5
+ },
+ "273": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on y=20: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 1.5
+ },
+ "274": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) for every input with integers in [-1000, 1000] and arrays/strings of length up to 5.",
+  "cex": "",
+  "seconds": 2.2
+ },
+ "275": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-964, -689, -360, -630, -235], key=-561: A returns -1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns 0'}",
+  "seconds": 3.8
+ },
+ "276": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-904, -904, -775, -871, 131], key=-776: A returns -1, B returns -2.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -1', 'Program B': 'returns -2'} | {'': 'real program run', 'Program A': 'returns -1', 'Program B': 'returns -2'}",
+  "seconds": 3.6
+ },
+ "277": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 2.1
+ },
+ "249": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC + running both programs",
+  "headline": "On n=99 program B never stops (it was still running after 5 s), while program A returns 18.",
+  "cex": "",
+  "seconds": 99.7
+ },
+ "279": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on x=20: A returns 1, B returns 0.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 1', 'Program B': 'returns 0'} | {'': 'real program run', 'Program A': 'returns 1', 'Program B': 'returns 0'}",
+  "seconds": 1.4
+ },
+ "280": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on x=0: A returns 0, B returns 1.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns 0', 'Program B': 'returns 1'} | {'': 'real program run', 'Program A': 'returns 0', 'Program B': 'returns 1'}",
+  "seconds": 1.5
+ },
+ "270": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 42.6
+ },
+ "278": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 17.9
+ },
+ "282": {
+  "answer": "NO",
+  "verdict": "NOT EQUIVALENT",
+  "method": "CBMC counterexample (confirmed by running both programs)",
+  "headline": "The programs differ on a=[-2132749615, -2145387785, -2075692152, 1516376283]: A returns -542485973, B returns -4837453269.",
+  "cex": "{'': 'CBMC model', 'Program A': 'returns -542485973', 'Program B': 'returns -4837453269'} | {'': 'real program run', 'Program A': 'returns -542485973', 'Program B': 'returns -4837453269'}",
+  "seconds": 7.7
+ },
+ "281": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) for every input with integers in [-1000, 1000].",
+  "cex": "",
+  "seconds": 17.9
+ },
+ "260": {
+  "answer": "YES",
+  "verdict": "EQUIVALENT",
+  "method": "CBMC proof (narrowed input range)",
+  "headline": "CBMC proved the functions give the same result (including which exceptions they raise) (a division by zero counts as the same failure on both sides) for every input with integers in [-10, 10]. CBMC could not finish on the full input range ([-1000, 1000]) in time, so the range was narrowed to [-10, 10].",
+  "cex": "",
+  "seconds": 98.3
+ }
+}
